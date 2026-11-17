@@ -1,0 +1,9 @@
+# 统一换行，避免 gradlew 在 Windows 上被转成 CRLF 后无法执行
+* text=auto eol=lf
+
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+*.jar binary
+*.png binary
+*.webp binary
