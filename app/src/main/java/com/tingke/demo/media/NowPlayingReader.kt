@@ -8,6 +8,7 @@ import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.SystemClock
+import android.util.Log
 
 class NoSessionAccessException : IllegalStateException("未授予「通知使用权」")
 
@@ -22,18 +23,39 @@ class NowPlayingReader(private val context: Context) {
 
     private val listenerComponent = ComponentName(context, MediaNotificationListener::class.java)
 
+    /** 同一会话的签名没变就不重复打日志，避免每秒一条把 logcat 冲掉 */
+    private val lastSignature = HashMap<String, String>()
+
+    private fun logOnce(key: String, line: String) {
+        if (lastSignature[key] == line) return
+        lastSignature[key] = line
+        Log.d(TAG, line)
+    }
+
     /**
      * 返回当前所有活跃会话，按「正在播放」优先排序。
      * @throws NoSessionAccessException 未授权
      */
     fun readAll(): List<PlayerSnapshot> {
-        if (!NotificationAccess.isGranted(context)) throw NoSessionAccessException()
+        if (!NotificationAccess.isGranted(context)) {
+            logOnce("access", "通知使用权未授予，放弃读取")
+            throw NoSessionAccessException()
+        }
 
         val manager = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
             ?: throw IllegalStateException("当前设备不支持 MediaSessionManager")
 
         val controllers = runCatching { manager.getActiveSessions(listenerComponent) }
-            .getOrElse { throw IllegalStateException("读取媒体会话失败：${it.message}") }
+            .getOrElse {
+                Log.w(TAG, "getActiveSessions 抛异常：${it.javaClass.simpleName} ${it.message}")
+                throw IllegalStateException("读取媒体会话失败：${it.message}")
+            }
+
+        logOnce(
+            "sessions",
+            "getActiveSessions → ${controllers.size} 个：" +
+                controllers.joinToString { it.packageName }
+        )
 
         return controllers
             .mapNotNull { controller -> runCatching { controller.toSnapshot() }.getOrNull() }
@@ -80,6 +102,17 @@ class NowPlayingReader(private val context: Context) {
         val ps = playbackState
         val state = ps?.state ?: PlaybackState.STATE_NONE
         val mediaId = md.stringOf(MediaMetadata.METADATA_KEY_MEDIA_ID)
+        val position = estimatedPositionMs(ps, duration)
+
+        // 一行把「平台改了字段格式」这件事暴露出来：
+        // 左边是归一后的结果，右侧方括号里是原始字段，B站 变更时一眼能看出是哪个键变了
+        logOnce(
+            pkg,
+            "pkg=$pkg platform=${platform.label} state=${stateName(state)} " +
+                "pos=$position/$duration track=$trackIndex/$trackTotal " +
+                "→ title=[${title.take(28)}] creator=[${creator?.take(28)}] " +
+                "raw=[title=$rawTitle|subtitle=$subtitle|artist=$artist|album=$album|desc=${description?.take(20)}]"
+        )
 
         return PlayerSnapshot(
             packageName = pkg,
@@ -88,7 +121,7 @@ class NowPlayingReader(private val context: Context) {
             creator = creator,
             album = album,
             durationMs = duration,
-            positionMs = estimatedPositionMs(ps, duration),
+            positionMs = position,
             isPlaying = state == PlaybackState.STATE_PLAYING,
             isBuffering = state == PlaybackState.STATE_BUFFERING,
             trackIndex = trackIndex,
@@ -176,5 +209,10 @@ class NowPlayingReader(private val context: Context) {
         PlaybackState.STATE_SKIPPING_TO_PREVIOUS -> "skip_previous"
         PlaybackState.STATE_SKIPPING_TO_NEXT -> "skip_next"
         else -> "unknown($state)"
+    }
+
+    companion object {
+        /** 统一 tag，方便 `adb logcat -s Tingke` 只看本应用的链路日志 */
+        const val TAG = "Tingke"
     }
 }

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -60,7 +59,6 @@ fun TingkeRoot() {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showDev by rememberSaveable { mutableStateOf(false) }
     val captureScroll = rememberSaveable(saver = ScrollState.Saver) { ScrollState(0) }
-    val journalList = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -85,7 +83,7 @@ fun TingkeRoot() {
             Box(Modifier.weight(1f)) {
                 when {
                     tab == 0 -> CaptureScreen(state = state, vm = vm, scrollState = captureScroll)
-                    tab == 1 -> JournalScreen(state = state, vm = vm, listState = journalList)
+                    tab == 1 -> JournalScreen(state = state, vm = vm)
                     showDev -> DevOptionsScreen(state = state, vm = vm, onBack = { showDev = false })
                     else -> SettingsScreen(state = state, vm = vm, onOpenDev = { showDev = true })
                 }

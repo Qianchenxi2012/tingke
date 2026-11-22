@@ -42,6 +42,8 @@ data class TingkePalette(
     val accent: Color,
     val quaternary: Color,
     val seal: Color,
+    /** 批改红笔：三个主题共用一个色，保证「红圈/箭头」始终是同一支笔 */
+    val penRed: Color,
     val onPrimary: Color,
     val tapes: List<Color>
 )
@@ -63,6 +65,7 @@ object TingkePalettes {
         accent = Color(0xFFE8B45C),
         quaternary = Color(0xFFA8D8C8),
         seal = Color(0xFFC4705F),
+        penRed = Color(0xFFC0392B),
         onPrimary = Color(0xFF3A3330),
         tapes = listOf(
             Color(0xFFF3C9D0),
@@ -87,6 +90,7 @@ object TingkePalettes {
         accent = Color(0xFFE0C97F),
         quaternary = Color(0xFFA9C6D6),
         seal = Color(0xFF5F7F74),
+        penRed = Color(0xFFC0392B),
         onPrimary = Color(0xFF2C3A36),
         tapes = listOf(
             Color(0xFFCFE3DC),
@@ -111,6 +115,7 @@ object TingkePalettes {
         accent = Color(0xFFC4553F),
         quaternary = Color(0xFF7E9273),
         seal = Color(0xFFC4553F),
+        penRed = Color(0xFFC0392B),
         onPrimary = Color(0xFFFBF7EF),
         tapes = listOf(
             Color(0xFFB9C7DE),

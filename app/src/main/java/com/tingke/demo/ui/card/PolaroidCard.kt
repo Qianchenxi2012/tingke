@@ -265,10 +265,21 @@ fun NoteStrip(
     Box(
         modifier
             .graphicsLayer { rotationZ = tilt }
+            .shadow(1.5.dp, TingkeShapes.Paper, clip = false)
             .background(palette.sheet, TingkeShapes.Paper)
             .border(0.5.dp, palette.edge, TingkeShapes.Paper)
             .padding(horizontal = 12.dp, vertical = 9.dp)
     ) {
+        // 贴住它的那一小条胶带，和卡片上的胶带同一套色
+        Box(
+            Modifier
+                .align(Alignment.TopStart)
+                .offset(x = 4.dp, y = (-6).dp)
+                .width(30.dp)
+                .height(9.dp)
+                .graphicsLayer { rotationZ = -7f }
+                .background(palette.tapes[1].copy(alpha = 0.78f), TingkeShapes.Paper)
+        )
         Box(
             Modifier
                 .align(Alignment.CenterStart)

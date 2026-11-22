@@ -104,9 +104,9 @@ private fun WatercolorCover(title: String, seed: Long, showInitial: Boolean) {
             val base = size.minDimension
             // 圆心分散到三个角，彼此只轻微交叠，中心留白放字
             val blobs = listOf(
-                Triple(palette.primary, 0.44f to 0.38f, 0.52f) to 0.30f,
-                Triple(palette.secondary, 0.30f to 0.72f, 0.38f) to 0.26f,
-                Triple(palette.accent, 0.82f to 0.82f, 0.24f) to 0.18f
+                Triple(palette.primary, 0.42f to 0.36f, 0.56f) to 0.58f,
+                Triple(palette.secondary, 0.28f to 0.74f, 0.42f) to 0.50f,
+                Triple(palette.accent, 0.84f to 0.80f, 0.26f) to 0.40f
             )
             blobs.forEachIndexed { index, (blob, alpha) ->
                 val (color, pos, radiusRatio) = blob
@@ -126,6 +126,18 @@ private fun WatercolorCover(title: String, seed: Long, showInitial: Boolean) {
                     radius = radius,
                     center = center
                 )
+            }
+            // 几粒更深的颜料点，模拟水粉堆叠的颗粒
+            repeat(7) { i ->
+                val px = splitMix(seed xor 0x5bd1e995L, i) * size.width
+                val py = splitMix(seed xor 0x1b873593L, i + 17) * size.height
+                val r = base * (0.012f + splitMix(seed, i + 41) * 0.022f)
+                val tone = when (i % 3) {
+                    0 -> palette.primary
+                    1 -> palette.secondary
+                    else -> palette.accent
+                }
+                drawCircle(color = tone.copy(alpha = 0.16f), radius = r, center = Offset(px, py))
             }
         }
         if (showInitial) {
