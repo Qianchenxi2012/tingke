@@ -19,14 +19,19 @@ data class Capture(
     val segmentEndMs: Long?,
     val note: String,
     val trackIndex: Int,
-    val trackTotal: Int
+    val trackTotal: Int,
+    /** 封面文件名（相对 covers/ 目录）；旧数据无此键时为 null */
+    val coverFile: String? = null
 )
 
 /**
  * Demo 阶段的极简持久化：一个 JSON 文件，只存字段不存图片。
  * 正式版应换成 SQLite，并把封面按内容哈希落盘。
  */
-class CaptureStore(context: Context) {
+class CaptureStore(
+    context: Context,
+    private val coverStore: CoverStore? = null
+) {
 
     private val file = File(context.filesDir, "captures.json")
     private val lock = Any()
@@ -40,15 +45,26 @@ class CaptureStore(context: Context) {
     }
 
     fun add(capture: Capture): List<Capture> = synchronized(lock) {
-        val merged = (listOf(capture) + load()).take(MAX_ENTRIES)
+        val all = listOf(capture) + load()
+        val merged = all.take(MAX_ENTRIES)
+        if (all.size > MAX_ENTRIES) {
+            all.drop(MAX_ENTRIES).forEach { evicted ->
+                evicted.coverFile?.let { coverStore?.delete(listOf(it)) }
+            }
+        }
         runCatching { file.writeText(toJson(merged).toString()) }
         merged
     }
 
     fun clear(): List<Capture> = synchronized(lock) {
         runCatching { file.delete() }
+        coverStore?.clear()
         emptyList()
     }
+
+    /** 所有仍被引用的封面文件名，供启动时 CoverStore.prune 使用 */
+    fun referencedCovers(): Set<String> =
+        load().mapNotNull { it.coverFile }.toSet()
 
     private fun toJson(items: List<Capture>): JSONArray {
         val array = JSONArray()
@@ -68,6 +84,7 @@ class CaptureStore(context: Context) {
                     put("note", item.note)
                     put("trackIndex", item.trackIndex)
                     put("trackTotal", item.trackTotal)
+                    put("coverFile", item.coverFile ?: "")
                 }
             )
         }
@@ -87,7 +104,8 @@ class CaptureStore(context: Context) {
         segmentEndMs = optLong("segmentEndMs", -1L).takeIf { it >= 0L },
         note = optString("note"),
         trackIndex = optInt("trackIndex"),
-        trackTotal = optInt("trackTotal")
+        trackTotal = optInt("trackTotal"),
+        coverFile = optString("coverFile").takeIf { it.isNotBlank() }
     )
 
     private companion object {

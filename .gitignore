@@ -17,3 +17,8 @@ dist/
 # 本地 UI 验证的临时产物（截图与生成的夹具）
 verify/
 .ui-verify/
+
+# 字体子集的构建中间产物（源字体与 webfont 分片不入库，只提交子集结果）
+tools/font/package/
+tools/font/*.tgz
+tools/font/*.ttf

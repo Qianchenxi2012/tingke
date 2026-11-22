@@ -5,10 +5,14 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tingke.demo.data.Capture
 import com.tingke.demo.data.CaptureStore
+import com.tingke.demo.data.CoverStore
 import com.tingke.demo.media.NoSessionAccessException
 import com.tingke.demo.media.NotificationAccess
 import com.tingke.demo.media.NowPlayingReader
 import com.tingke.demo.media.PlayerSnapshot
+import com.tingke.demo.ui.card.clearCoverMemoryCache
+import com.tingke.demo.ui.theme.TingkePrefs
+import com.tingke.demo.ui.theme.TingkeThemeId
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,16 +32,15 @@ data class UiState(
     val segmentStartMs: Long? = null,
     val segmentPackage: String? = null,
     val captures: List<Capture> = emptyList(),
-    /** 预览容器宽度，用来模拟华为侧边面板 / 服务卡片的窄容器 */
-    val containerWidthDp: Float = 320f,
-    val cardDark: Boolean = true,
-    val showDebug: Boolean = false,
+    val themeId: TingkeThemeId = TingkeThemeId.MACARON,
+    val devUnlocked: Boolean = false,
+    val devPreviewWidthDp: Int = 320,
     val savedTick: Int = 0
 ) {
     val current: PlayerSnapshot?
         get() = sessions.firstOrNull { it.packageName == selectedPackage } ?: sessions.firstOrNull()
 
-    /** 只在「同一个 App 的同一个会话」上才把起点和当前位置组成片段 */
+    /** 只在同一个 App 的同一个会话上，才把起点和当前位置组成片段 */
     val segment: Pair<Long, Long>?
         get() {
             val start = segmentStartMs ?: return null
@@ -50,19 +53,32 @@ data class UiState(
 class CaptureViewModel(application: Application) : AndroidViewModel(application) {
 
     private val reader = NowPlayingReader(application)
-    private val store = CaptureStore(application)
+    private val prefs = TingkePrefs(application)
+    private val coverStore = CoverStore(application)
+    private val store = CaptureStore(application, coverStore)
 
-    private val _state = MutableStateFlow(
-        UiState(
-            permissionGranted = NotificationAccess.isGranted(application),
-            captures = store.load()
-        )
-    )
-    val state: StateFlow<UiState> = _state.asStateFlow()
+    private val _state: MutableStateFlow<UiState>
+    val state: StateFlow<UiState>
 
     private var pollJob: Job? = null
 
     init {
+        val cached = store.load()
+        // 封面与记录双向对齐：删掉没人引用的图，再按 20MB 上限做一次 LRU
+        runCatching {
+            coverStore.prune(store.referencedCovers())
+            coverStore.trimToSize()
+        }
+        _state = MutableStateFlow(
+            UiState(
+                permissionGranted = NotificationAccess.isGranted(application),
+                captures = cached,
+                themeId = prefs.themeId,
+                devUnlocked = prefs.devUnlocked,
+                devPreviewWidthDp = prefs.devPreviewWidthDp
+            )
+        )
+        state = _state.asStateFlow()
         if (_state.value.permissionGranted) startPolling()
     }
 
@@ -90,9 +106,8 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /**
-     * 每秒读一次。
-     * 之所以要轮询而不是订阅：MediaSessionManager 没有跨进程的元数据回调，
-     * 而 position 本身是快照，只能靠定时读 + speed 外推。
+     * 每秒读一次。MediaSessionManager 没有跨进程的元数据回调，
+     * position 本身是快照，只能定时读 + 按倍速外推。
      */
     private fun pollOnce() {
         val result = runCatching { reader.readAll() }
@@ -110,6 +125,28 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    // ---------------------------------------------------------------- 设置
+
+    fun setTheme(id: TingkeThemeId) {
+        prefs.themeId = id
+        _state.update { it.copy(themeId = id) }
+    }
+
+    fun unlockDeveloper() {
+        prefs.devUnlocked = true
+        _state.update { it.copy(devUnlocked = true) }
+    }
+
+    fun relockDeveloper() {
+        prefs.devUnlocked = false
+        _state.update { it.copy(devUnlocked = false) }
+    }
+
+    fun setDevPreviewWidth(dp: Int) {
+        prefs.devPreviewWidthDp = dp
+        _state.update { it.copy(devPreviewWidthDp = dp) }
+    }
+
     // ---------------------------------------------------------------- 交互
 
     fun selectSession(packageName: String) {
@@ -118,18 +155,6 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
 
     fun updateNote(text: String) {
         _state.update { it.copy(note = text.take(60)) }
-    }
-
-    fun setContainerWidth(dp: Float) {
-        _state.update { it.copy(containerWidthDp = dp) }
-    }
-
-    fun toggleCardTheme() {
-        _state.update { it.copy(cardDark = !it.cardDark) }
-    }
-
-    fun toggleDebug() {
-        _state.update { it.copy(showDebug = !it.showDebug) }
     }
 
     fun markSegmentStart() {
@@ -147,6 +172,8 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         val s = _state.value
         val snapshot = s.current ?: return
         val start = s.segmentStartMs
+        val coverFile = snapshot.cover?.let { runCatching { coverStore.save(it) }.getOrNull() }
+
         val capture = Capture(
             id = UUID.randomUUID().toString(),
             createdAt = System.currentTimeMillis(),
@@ -160,7 +187,8 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
             segmentEndMs = if (start != null) snapshot.positionMs else null,
             note = s.note.trim(),
             trackIndex = snapshot.trackIndex,
-            trackTotal = snapshot.trackTotal
+            trackTotal = snapshot.trackTotal,
+            coverFile = coverFile
         )
         val merged = store.add(capture)
         _state.update {
@@ -175,6 +203,8 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun clearCaptures() {
-        _state.update { it.copy(captures = store.clear()) }
+        val cleared = store.clear()
+        clearCoverMemoryCache()
+        _state.update { it.copy(captures = cleared) }
     }
 }
