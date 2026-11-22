@@ -2,4 +2,7 @@
 <resources>
     <string name="app_name">听刻</string>
     <string name="notification_listener_label">听刻 · 读取播放信息</string>
+    <string name="shortcut_capture">记一笔此刻的感受</string>
+    <string name="shortcut_capture_short">记一笔</string>
+    <string name="widget_description">在桌面看最近写下的那一条，点一下继续记</string>
 </resources>

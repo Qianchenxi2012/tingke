@@ -104,11 +104,12 @@ private fun WatercolorCover(title: String, seed: Long, showInitial: Boolean) {
             val base = size.minDimension
             // 圆心分散到三个角，彼此只轻微交叠，中心留白放字
             val blobs = listOf(
-                Triple(palette.primary, 0.62f to 0.38f, 0.40f),
-                Triple(palette.secondary, 0.30f to 0.68f, 0.34f),
-                Triple(palette.accent, 0.74f to 0.72f, 0.26f)
+                Triple(palette.primary, 0.44f to 0.38f, 0.52f) to 0.30f,
+                Triple(palette.secondary, 0.30f to 0.72f, 0.38f) to 0.26f,
+                Triple(palette.accent, 0.82f to 0.82f, 0.24f) to 0.18f
             )
-            blobs.forEachIndexed { index, (color, pos, radiusRatio) ->
+            blobs.forEachIndexed { index, (blob, alpha) ->
+                val (color, pos, radiusRatio) = blob
                 val jitterX = (splitMix(seed, index * 2) - 0.5f) * 0.10f
                 val jitterY = (splitMix(seed, index * 2 + 1) - 0.5f) * 0.10f
                 val center = Offset(
@@ -118,7 +119,7 @@ private fun WatercolorCover(title: String, seed: Long, showInitial: Boolean) {
                 val radius = base * radiusRatio
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(color.copy(alpha = 0.28f), color.copy(alpha = 0f)),
+                        colors = listOf(color.copy(alpha = alpha), color.copy(alpha = 0f)),
                         center = center,
                         radius = radius
                     ),
@@ -129,7 +130,7 @@ private fun WatercolorCover(title: String, seed: Long, showInitial: Boolean) {
         }
         if (showInitial) {
             Text(
-                text = title.take(1),
+                text = coverInitial(title),
                 modifier = Modifier.align(Alignment.Center),
                 style = TingkeType.Display.copy(
                     fontFamily = FontFamily.Serif,
@@ -139,4 +140,13 @@ private fun WatercolorCover(title: String, seed: Long, showInitial: Boolean) {
             )
         }
     }
+}
+
+/** 取一个"能当封面色块"的字：跳过括号引号这类标点，优先第一个汉字 */
+private fun coverInitial(title: String): String {
+    val trimmed = title.trim()
+    trimmed.firstOrNull { it in '\u4e00'..'\u9fff' }?.let { return it.toString() }
+    trimmed.firstOrNull { !it.isWhitespace() && it !in "【】「」（）()[]<>《》\"'“”‘’·—…、，。：；！？" }
+        ?.let { return it.toString() }
+    return "·"
 }

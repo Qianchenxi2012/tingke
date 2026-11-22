@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tingke.demo.media.TimeFmt
+import com.tingke.demo.ui.component.SourceBadge
 import com.tingke.demo.ui.deco.Tape
 import com.tingke.demo.ui.deco.WobbleUnderline
 import com.tingke.demo.ui.deco.seedOf
@@ -65,6 +67,7 @@ data class PolaroidModel(
  * 真实拍立得几何：整卡 107×88，画面为正方形，下白边是上白边的 5.2 倍。
  * 所有尺寸按卡宽比例算，不写死 dp，换容器宽度不会变形。
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun PolaroidCard(
     model: PolaroidModel,
@@ -72,7 +75,8 @@ fun PolaroidCard(
     width: Dp? = null,
     tilt: Float = 0f,
     showTape: Boolean = true,
-    onClick: (() -> Unit)? = null
+    onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null
 ) {
     val palette = tingkePalette
     val seed = seedOf(model.seedKey, model.title)
@@ -99,7 +103,16 @@ fun PolaroidCard(
                     .shadow(2.dp, TingkeShapes.Card, clip = false)
                     .background(palette.sheet, TingkeShapes.Card)
                     .border(0.5.dp, palette.edge, TingkeShapes.Card)
-                    .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+                    .then(
+                        if (onClick != null || onLongClick != null) {
+                            Modifier.combinedClickable(
+                                onClick = { onClick?.invoke() },
+                                onLongClick = onLongClick
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
             ) {
                 Spacer(Modifier.height(side))
 
@@ -126,23 +139,18 @@ fun PolaroidCard(
                         .heightIn(min = chin)
                         .padding(start = side, end = side, top = 10.dp, bottom = 10.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.Top) {
-                        Text(
-                            text = model.title,
-                            // 歌名是用户内容，字符不可枚举，统一走系统宋体，
-                            // 避免"部分字是楷体、部分字回退成宋体"的混排
-                            style = TingkeType.Title.copy(
-                                fontFamily = FontFamily.Serif,
-                                fontSize = 15.sp,
-                                lineHeight = 21.sp
-                            ),
-                            color = palette.ink,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (!model.platform.isNullOrBlank()) {
+                            SourceBadge(text = model.platform)
+                        } else {
+                            Text(
+                                text = "来源未知",
+                                style = TingkeType.Label.copy(fontSize = 11.sp),
+                                color = palette.inkFaint
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
                         if (model.number != null) {
-                            Spacer(Modifier.width(6.dp))
                             Text(
                                 text = "No." + model.number.toString().padStart(2, '0'),
                                 style = TingkeType.Meta.copy(fontSize = 9.sp),
@@ -151,20 +159,29 @@ fun PolaroidCard(
                         }
                     }
 
+                    Spacer(Modifier.height(7.dp))
+
+                    Text(
+                        text = model.title,
+                        // 歌名是用户内容，字符不可枚举，统一走系统宋体，
+                        // 避免"部分字是楷体、部分字回退成宋体"的混排
+                        style = TingkeType.Title.copy(
+                            fontFamily = FontFamily.Serif,
+                            fontSize = 15.sp,
+                            lineHeight = 21.sp
+                        ),
+                        color = palette.ink,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
                     Spacer(Modifier.height(4.dp))
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = buildString {
-                                model.creator?.takeIf { it.isNotBlank() }?.let { append(it) }
-                                model.platform?.takeIf { it.isNotBlank() }?.let {
-                                    if (isNotEmpty()) append(" · ")
-                                    append(it)
-                                }
-                                if (isEmpty()) append("来源未知")
-                            },
-                            style = TingkeType.Body.copy(fontSize = 10.sp, lineHeight = 14.sp),
-                            color = palette.inkSoft,
+                            text = model.creator?.takeIf { it.isNotBlank() } ?: "未知歌手 / UP主",
+                            style = TingkeType.Body.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
+                            color = if (model.creator.isNullOrBlank()) palette.inkFaint else palette.inkSoft,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
@@ -193,7 +210,7 @@ fun PolaroidCard(
                     width = tapeWidth,
                     height = 16.dp,
                     color = palette.tapes[(seed.ushr(8).toInt() and 0x7fffffff) % 2],
-                    label = model.platform,
+                    label = null, // 平台名已由 chin 里的 SourceBadge 承担，胶带不再重复
                     labelColor = palette.ink,
                     tornOnRight = splitMix(seed, 3) > 0.5f
                 )

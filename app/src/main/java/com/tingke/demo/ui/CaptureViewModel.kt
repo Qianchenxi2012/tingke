@@ -13,6 +13,7 @@ import com.tingke.demo.media.PlayerSnapshot
 import com.tingke.demo.ui.card.clearCoverMemoryCache
 import com.tingke.demo.ui.theme.TingkePrefs
 import com.tingke.demo.ui.theme.TingkeThemeId
+import com.tingke.demo.widget.TingkeWidgetProvider
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -200,11 +201,40 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                 savedTick = it.savedTick + 1
             )
         }
+        syncWidget()
     }
 
     fun clearCaptures() {
         val cleared = store.clear()
         clearCoverMemoryCache()
         _state.update { it.copy(captures = cleared) }
+        syncWidget()
+    }
+
+    /** 编辑单条：只允许改标题与感受，其余字段保持采集时的原样 */
+    fun updateCapture(id: String, title: String, note: String) {
+        val current = _state.value.captures.firstOrNull { it.id == id } ?: return
+        val updated = current.copy(
+            title = title.trim().ifBlank { current.title },
+            note = note.trim()
+        )
+        _state.update { it.copy(captures = store.update(updated)) }
+        syncWidget()
+    }
+
+    fun deleteCapture(id: String) {
+        val remaining = store.delete(id)
+        _state.update { it.copy(captures = remaining) }
+        syncWidget()
+    }
+
+    /** 把最近一条同步到桌面小组件 */
+    private fun syncWidget() {
+        val latest = _state.value.captures.firstOrNull()
+        TingkeWidgetProvider.remember(
+            context = getApplication(),
+            title = latest?.title.orEmpty(),
+            note = latest?.note.orEmpty()
+        )
     }
 }

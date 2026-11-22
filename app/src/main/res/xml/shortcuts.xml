@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="capture"
+        android:shortcutLongLabel="@string/shortcut_capture"
+        android:shortcutShortLabel="@string/shortcut_capture_short">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetClass="com.tingke.demo.MainActivity"
+            android:targetPackage="com.tingke.demo" />
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+</shortcuts>

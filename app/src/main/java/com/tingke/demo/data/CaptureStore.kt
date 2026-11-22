@@ -62,6 +62,23 @@ class CaptureStore(
         emptyList()
     }
 
+    /** 按 id 覆盖一条记录（只改文字字段时用），返回最新列表 */
+    fun update(updated: Capture): List<Capture> = synchronized(lock) {
+        val all = load().map { if (it.id == updated.id) updated else it }
+        runCatching { file.writeText(toJson(all).toString()) }
+        all
+    }
+
+    /** 删除单条，同时清掉它独占的封面文件 */
+    fun delete(id: String): List<Capture> = synchronized(lock) {
+        val all = load()
+        val target = all.firstOrNull { it.id == id }
+        val remaining = all.filterNot { it.id == id }
+        target?.coverFile?.let { coverStore?.delete(listOf(it)) }
+        runCatching { file.writeText(toJson(remaining).toString()) }
+        remaining
+    }
+
     /** 所有仍被引用的封面文件名，供启动时 CoverStore.prune 使用 */
     fun referencedCovers(): Set<String> =
         load().mapNotNull { it.coverFile }.toSet()

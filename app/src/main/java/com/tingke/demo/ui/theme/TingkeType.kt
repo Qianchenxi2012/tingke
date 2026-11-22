@@ -75,6 +75,18 @@ object TingkeType {
         letterSpacing = 0.6.sp
     )
 
+    /**
+     * 标签字：来源标签、分区标题、按钮。比正文更粗、字距更大，
+     * 与「楷体标题 / 宋体正文 / 等宽数字」形成第四种声音。
+     */
+    val Label = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 1.0.sp,
+        fontWeight = FontWeight.Medium
+    )
+
     val typography = Typography(
         displayLarge = Display,
         displayMedium = Display.copy(fontSize = 24.sp, lineHeight = 30.sp),
