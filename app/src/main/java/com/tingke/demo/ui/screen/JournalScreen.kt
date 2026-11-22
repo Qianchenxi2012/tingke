@@ -56,8 +56,6 @@ import androidx.compose.ui.unit.sp
 import com.tingke.demo.data.BoardState
 import com.tingke.demo.data.Capture
 import com.tingke.demo.data.ItemPlacement
-import com.tingke.demo.data.Mark
-import com.tingke.demo.data.MarkKind
 import com.tingke.demo.ui.CaptureActionSheet
 import com.tingke.demo.ui.CaptureEditDialog
 import com.tingke.demo.ui.CaptureViewModel
@@ -67,10 +65,11 @@ import com.tingke.demo.ui.card.PolaroidCard
 import com.tingke.demo.ui.card.PolaroidModel
 import com.tingke.demo.ui.component.SectionLabel
 import com.tingke.demo.ui.deco.CandyDots
+import com.tingke.demo.ui.deco.CardDoodle
+import com.tingke.demo.ui.deco.NoteDoodle
 import com.tingke.demo.ui.deco.Seal
 import com.tingke.demo.ui.deco.Sparkle
 import com.tingke.demo.ui.deco.WobbleUnderline
-import com.tingke.demo.ui.deco.handMark
 import com.tingke.demo.ui.shareCardImage
 import com.tingke.demo.ui.theme.TingkePalette
 import com.tingke.demo.ui.theme.TingkeShapes
@@ -112,19 +111,22 @@ fun JournalScreen(
 
     var scale by remember { mutableStateOf(board.viewScale.coerceIn(MIN_SCALE, MAX_SCALE)) }
     var pan by remember { mutableStateOf(Offset(board.viewX, board.viewY)) }
-    var tool by remember { mutableStateOf<MarkKind?>(null) }
-    var tone by remember { mutableStateOf(0) }
     var showHint by remember { mutableStateOf(true) }
 
     var actionTarget by remember { mutableStateOf<Capture?>(null) }
     var editTarget by remember { mutableStateOf<Capture?>(null) }
     var deleteTarget by remember { mutableStateOf<Capture?>(null) }
-    var markToDelete by remember { mutableStateOf<Mark?>(null) }
     var exportTarget by remember { mutableStateOf<Capture?>(null) }
     var exporting by remember { mutableStateOf(false) }
     val exportLayer = rememberGraphicsLayer()
 
     LaunchedEffect(captures) { vm.ensurePlacements() }
+
+    // 提示只在刚进来时出现一会儿，之后不再占画面
+    LaunchedEffect(Unit) {
+        delay(6000)
+        showHint = false
+    }
 
     // 视图状态去抖落盘：拖的时候不写盘，停手 0.8 秒才写
     LaunchedEffect(pan, scale) {
@@ -219,33 +221,6 @@ fun JournalScreen(
                     )
                 }
             }
-
-            board.marks.forEach { mark ->
-                MarkNode(
-                    mark = mark,
-                    color = toneColor(mark.tone, palette),
-                    density = density,
-                    scale = scale,
-                    onMove = { dx, dy -> vm.moveMarkBy(mark.id, dx, dy) },
-                    onCommit = { vm.commitBoard() },
-                    onLongClick = { markToDelete = mark }
-                )
-            }
-        }
-
-        // ---- 盖章层：选中笔之后，点空白处落一个标记 ----
-        if (tool != null) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .pointerInput(tool) {
-                        detectTapGestures { offset ->
-                            val wx = (offset.x - pan.x) / scale / density
-                            val wy = (offset.y - pan.y) / scale / density
-                            vm.addMark(tool!!, wx, wy, tone)
-                        }
-                    }
-            )
         }
 
         // ---- 空态 ----
@@ -307,18 +282,6 @@ fun JournalScreen(
             }
         }
 
-        // ---- 笔盘 ----
-        PenTray(
-            active = tool,
-            tone = tone,
-            hintVisible = showHint,
-            onSelect = {
-                tool = it
-                showHint = false
-            },
-            onTone = { tone = it },
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp)
-        )
     }
 
     // ---- 各种弹窗（沿用采集页的同一套） ----
@@ -364,19 +327,6 @@ fun JournalScreen(
                 deleteTarget = null
             },
             onDismiss = { deleteTarget = null }
-        )
-    }
-
-    markToDelete?.let { mark ->
-        PaperConfirm(
-            title = "擦掉这个标记？",
-            body = "只是擦掉你自己画的这一笔，不影响记录。",
-            confirm = "擦掉",
-            onConfirm = {
-                vm.deleteMark(mark.id)
-                markToDelete = null
-            },
-            onDismiss = { markToDelete = null }
         )
     }
 }
@@ -473,11 +423,13 @@ private fun CardNode(
                     (placement.y * density + drag.y).roundToInt()
                 )
             }
-            .padding(14.dp)
-            .width(CardWidth)
+            .width(CardWidth + 28.dp)
     ) {
+        // 外面留一圈 14dp 的"桌面"，自动点缀落在这里，绝不会压到字
+        Box(Modifier.padding(14.dp)) {
         Box(
             Modifier
+                .width(CardWidth)
                 .graphicsLayer { rotationZ = rotation }
                 .paperGestures(
                     key = capture.id,
@@ -512,6 +464,8 @@ private fun CardNode(
                 tilt = 0f
             )
         }
+        }
+        CardDoodle(capture.id)
     }
 }
 
@@ -560,50 +514,11 @@ private fun NoteNode(
             tilt = 0f,
             seedKey = capture.id
         )
+        NoteDoodle(capture.id)
     }
 }
 
-@Composable
-private fun MarkNode(
-    mark: Mark,
-    color: Color,
-    density: Float,
-    scale: Float,
-    onMove: (Float, Float) -> Unit,
-    onCommit: () -> Unit,
-    onLongClick: () -> Unit
-) {
-    var drag by remember(mark.id) { mutableStateOf(Offset.Zero) }
-
-    fun settle() {
-        val d = drag
-        onMove(d.x / density, d.y / density)
-        drag = Offset.Zero
-        onCommit()
-    }
-
-    Box(
-        Modifier
-            .offset {
-                IntOffset(
-                    (mark.x * density + drag.x).roundToInt(),
-                    (mark.y * density + drag.y).roundToInt()
-                )
-            }
-            .size(mark.w.dp, mark.h.dp)
-            .graphicsLayer { rotationZ = mark.rotation }
-            .handMark(mark, color, scale)
-            .paperGestures(
-                key = mark.id,
-                onDrag = { d -> drag += d },
-                onDragEnd = { settle() },
-                onLongPress = { onLongClick() },
-                onDoubleTap = {}
-            )
-    )
-}
-
-// ---------------------------------------------------------------- 页头 / 笔盘
+// ---------------------------------------------------------------- 页头
 
 @Composable
 private fun BoardHeader(count: Int, scale: Float, modifier: Modifier = Modifier) {
@@ -626,90 +541,6 @@ private fun BoardHeader(count: Int, scale: Float, modifier: Modifier = Modifier)
             TingkeThemeId.FRESH -> CandyDots(color = palette.secondary, dotDiameter = 4.dp)
             TingkeThemeId.GOUACHE -> Seal(text = "听刻", color = palette.seal, size = 26.dp)
         }
-    }
-}
-
-@Composable
-private fun PenTray(
-    active: MarkKind?,
-    tone: Int,
-    hintVisible: Boolean,
-    onSelect: (MarkKind?) -> Unit,
-    onTone: (Int) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val palette = tingkePalette
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        if (hintVisible) {
-            Text(
-                text = "拖动纸片摆放 · 双指缩放 · 选一支笔在空白处盖章",
-                style = TingkeType.Body.copy(fontSize = 10.sp),
-                color = palette.inkFaint,
-                modifier = Modifier
-                    .background(palette.paper.copy(alpha = 0.9f), TingkeShapes.Paper)
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
-            )
-            Spacer(Modifier.height(6.dp))
-        }
-
-        Row(
-            Modifier
-                .background(palette.sheet, TingkeShapes.Button)
-                .padding(horizontal = 6.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            ToolChip(label = "手", selected = active == null, color = palette.ink) { onSelect(null) }
-            MarkKind.entries.forEach { kind ->
-                ToolChip(
-                    label = kind.label,
-                    selected = active == kind,
-                    color = if (active == kind) toneColor(tone, palette) else palette.inkSoft
-                ) { onSelect(if (active == kind) null else kind) }
-            }
-
-            if (active != null) {
-                Box(Modifier.width(0.5.dp).height(18.dp).background(palette.rule))
-                Spacer(Modifier.width(4.dp))
-                listOf(0, 1, 2).forEach { index ->
-                    Box(
-                        Modifier
-                            .size(if (tone == index) 16.dp else 12.dp)
-                            .clip(CircleShape)
-                            .background(toneColor(index, palette).copy(alpha = if (tone == index) 0.95f else 0.45f))
-                            .clickable { onTone(index) }
-                    )
-                    Spacer(Modifier.width(6.dp))
-                }
-            }
-        }
-
-        if (active != null) {
-            Spacer(Modifier.height(5.dp))
-            Text(
-                text = active.hint + " · 长按擦掉",
-                style = TingkeType.Meta,
-                color = palette.inkFaint
-            )
-        }
-    }
-}
-
-@Composable
-private fun ToolChip(label: String, selected: Boolean, color: Color, onClick: () -> Unit) {
-    val palette = tingkePalette
-    Box(
-        Modifier
-            .clip(TingkeShapes.Paper)
-            .background(if (selected) palette.paper else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 5.dp)
-    ) {
-        Text(
-            text = label,
-            style = TingkeType.Label.copy(fontSize = 12.sp),
-            color = if (selected) color else color.copy(alpha = 0.7f)
-        )
     }
 }
 
@@ -795,13 +626,6 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGrid(
     }
 }
 
-private fun toneColor(tone: Int, palette: TingkePalette): Color = when (tone) {
-    0 -> palette.penRed
-    1 -> palette.inkSoft
-    else -> palette.quaternary
-}
-
-/** 把全部内容框进视口，返回 (panX, panY, scale) */
 private fun fitToContent(
     captures: List<Capture>,
     board: BoardState,

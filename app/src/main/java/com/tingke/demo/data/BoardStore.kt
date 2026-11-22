@@ -1,7 +1,6 @@
 package com.tingke.demo.data
 
 import android.content.Context
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
@@ -15,36 +14,10 @@ data class ItemPlacement(
     val rotation: Float = 0f
 )
 
-/** 手绘标记的种类。名字直接对应画笔按钮。 */
-enum class MarkKind(val label: String, val hint: String) {
-    CIRCLE("圈", "圈住一句话"),
-    UNDERLINE("线", "划一道"),
-    ARROW("箭", "指过去"),
-    STAR("星", "点一颗");
-
-    companion object {
-        fun of(name: String?): MarkKind = entries.firstOrNull { it.name == name } ?: CIRCLE
-    }
-}
-
-/** 用户自己盖在画布上的标记。tone: 0 红笔 / 1 铅笔 / 2 彩笔 */
-data class Mark(
-    val id: String,
-    val kind: MarkKind,
-    val x: Float,
-    val y: Float,
-    val w: Float,
-    val h: Float,
-    val rotation: Float = 0f,
-    val tone: Int = 0,
-    val seed: Long = 0L
-)
-
 /** 整块画布的可持久化状态。 */
 data class BoardState(
     val cards: Map<String, ItemPlacement> = emptyMap(),
     val notes: Map<String, ItemPlacement> = emptyMap(),
-    val marks: List<Mark> = emptyList(),
     val viewX: Float = 0f,
     val viewY: Float = 0f,
     val viewScale: Float = 1f
@@ -58,7 +31,7 @@ data class BoardState(
 /**
  * 画布状态的落盘。很小（几十 KB），不做数据库，直接一个 JSON。
  *
- * 与 CaptureStore 分开的理由：布局只在拖动结束、盖章、删标记时写，
+ * 与 CaptureStore 分开的理由：布局只在拖动结束、改视图时写，
  * 频率远低于记录本身，没必要塞进同一次全量重写。
  */
 class BoardStore(context: Context) {
@@ -73,7 +46,6 @@ class BoardStore(context: Context) {
             BoardState(
                 cards = root.optJSONObject("cards").toPlacements(),
                 notes = root.optJSONObject("notes").toPlacements(),
-                marks = root.optJSONArray("marks").toMarks(),
                 viewX = root.optJSONObject("view")?.optDouble("x", 0.0)?.toFloat() ?: 0f,
                 viewY = root.optJSONObject("view")?.optDouble("y", 0.0)?.toFloat() ?: 0f,
                 viewScale = root.optJSONObject("view")?.optDouble("s", 1.0)?.toFloat() ?: 1f
@@ -87,21 +59,6 @@ class BoardStore(context: Context) {
             root.put("version", 1)
             root.put("cards", state.cards.toJson())
             root.put("notes", state.notes.toJson())
-            root.put("marks", JSONArray().also { arr ->
-                state.marks.forEach { mark ->
-                    arr.put(JSONObject().apply {
-                        put("id", mark.id)
-                        put("kind", mark.kind.name)
-                        put("x", mark.x.toDouble())
-                        put("y", mark.y.toDouble())
-                        put("w", mark.w.toDouble())
-                        put("h", mark.h.toDouble())
-                        put("r", mark.rotation.toDouble())
-                        put("tone", mark.tone)
-                        put("seed", mark.seed)
-                    })
-                }
-            })
             root.put("view", JSONObject().apply {
                 put("x", state.viewX.toDouble())
                 put("y", state.viewY.toDouble())
@@ -137,26 +94,6 @@ class BoardStore(context: Context) {
                 x = o.optDouble("x", 0.0).toFloat(),
                 y = o.optDouble("y", 0.0).toFloat(),
                 rotation = o.optDouble("r", 0.0).toFloat()
-            )
-        }
-        return out
-    }
-
-    private fun JSONArray?.toMarks(): List<Mark> {
-        if (this == null) return emptyList()
-        val out = ArrayList<Mark>(length())
-        for (i in 0 until length()) {
-            val o = optJSONObject(i) ?: continue
-            out += Mark(
-                id = o.optString("id"),
-                kind = MarkKind.of(o.optString("kind")),
-                x = o.optDouble("x", 0.0).toFloat(),
-                y = o.optDouble("y", 0.0).toFloat(),
-                w = o.optDouble("w", 80.0).toFloat(),
-                h = o.optDouble("h", 56.0).toFloat(),
-                rotation = o.optDouble("r", 0.0).toFloat(),
-                tone = o.optInt("tone", 0),
-                seed = o.optLong("seed", 0L)
             )
         }
         return out

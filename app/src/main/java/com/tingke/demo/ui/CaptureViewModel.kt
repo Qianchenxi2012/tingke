@@ -12,8 +12,6 @@ import com.tingke.demo.data.Capture
 import com.tingke.demo.data.CaptureStore
 import com.tingke.demo.data.CoverStore
 import com.tingke.demo.data.ItemPlacement
-import com.tingke.demo.data.Mark
-import com.tingke.demo.data.MarkKind
 import com.tingke.demo.media.NoSessionAccessException
 import com.tingke.demo.media.NotificationAccess
 import com.tingke.demo.media.NowPlayingReader
@@ -337,43 +335,6 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun commitBoard() {
-        boardStore.save(_board.value)
-    }
-
-    /** 在画布上盖一个标记，(x,y) 是标记中心的世界坐标 */
-    fun addMark(kind: MarkKind, x: Float, y: Float, tone: Int = 0) {
-        val (w, h) = when (kind) {
-            MarkKind.CIRCLE -> 132f to 78f
-            MarkKind.UNDERLINE -> 128f to 26f
-            MarkKind.ARROW -> 136f to 74f
-            MarkKind.STAR -> 46f to 46f
-        }
-        val tilts = floatArrayOf(-4.5f, 3.2f, -1.6f, 5.1f, 2.2f)
-        val mark = Mark(
-            id = UUID.randomUUID().toString(),
-            kind = kind,
-            x = x - w / 2f,
-            y = y - h / 2f,
-            w = w,
-            h = h,
-            rotation = tilts[_board.value.marks.size % tilts.size],
-            tone = tone,
-            seed = System.nanoTime()
-        )
-        _board.value = _board.value.copy(marks = _board.value.marks + mark)
-        boardStore.save(_board.value)
-        Log.d(NowPlayingReader.TAG, "盖了一个标记 ${kind.name} 于 ($x, $y)，共 ${_board.value.marks.size} 个")
-    }
-
-    fun moveMarkBy(id: String, dx: Float, dy: Float) {
-        val marks = _board.value.marks.map {
-            if (it.id == id) it.copy(x = it.x + dx, y = it.y + dy) else it
-        }
-        _board.value = _board.value.copy(marks = marks)
-    }
-
-    fun deleteMark(id: String) {
-        _board.value = _board.value.copy(marks = _board.value.marks.filterNot { it.id == id })
         boardStore.save(_board.value)
     }
 
