@@ -13,3 +13,7 @@ keystore/
 *.keystore
 dist/
 *.apk
+
+# 本地 UI 验证的临时产物（截图与生成的夹具）
+verify/
+.ui-verify/

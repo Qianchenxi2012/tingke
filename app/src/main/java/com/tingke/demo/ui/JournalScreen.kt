@@ -27,7 +27,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,13 +43,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.view.WindowCompat
 import com.tingke.demo.data.Capture
 import com.tingke.demo.media.TimeFmt
 import java.time.Instant
@@ -72,7 +69,8 @@ fun JournalScreen(vm: CaptureViewModel, onBack: () -> Unit) {
     val state by vm.state.collectAsState()
     var askClear by remember { mutableStateOf(false) }
 
-    ForceLightStatusBar()
+    // 手账页永远是浅色纸，状态栏图标固定用深色
+    SystemBarAppearance(darkIcons = true)
 
     val captures = state.captures
     val grouped = remember(captures) { groupByDay(captures) }
@@ -91,7 +89,7 @@ fun JournalScreen(vm: CaptureViewModel, onBack: () -> Unit) {
             item { JournalHead(captures) }
 
             if (captures.isEmpty()) {
-                item { BlankPage() }
+                item { BlankPage(Modifier.fillParentMaxHeight(0.52f)) }
             } else {
                 grouped.forEach { day ->
                     item(key = "day-${day.date}") { DayDivider(day.date, day.items.size) }
@@ -112,16 +110,39 @@ fun JournalScreen(vm: CaptureViewModel, onBack: () -> Unit) {
     if (askClear) {
         AlertDialog(
             onDismissRequest = { askClear = false },
-            title = { Text("清空全部记录？") },
-            text = { Text("这会删掉 ${captures.size} 条记录，无法恢复。") },
+            containerColor = Paper.sheet,
+            titleContentColor = Paper.ink,
+            textContentColor = Paper.inkSoft,
+            shape = RoundedCornerShape(8.dp),
+            title = {
+                Text(
+                    "清空全部记录？",
+                    fontFamily = FontFamily.Serif,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.5.sp
+                )
+            },
+            text = {
+                Text(
+                    "这会删掉 ${captures.size} 条记录，无法恢复。",
+                    fontFamily = FontFamily.Serif,
+                    fontSize = 13.sp,
+                    lineHeight = 21.sp
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     vm.clearCaptures()
                     askClear = false
-                }) { Text("清空") }
+                }) {
+                    Text("清空", color = Paper.seal, fontFamily = FontFamily.SansSerif, fontSize = 13.sp)
+                }
             },
             dismissButton = {
-                TextButton(onClick = { askClear = false }) { Text("算了") }
+                TextButton(onClick = { askClear = false }) {
+                    Text("算了", color = Paper.inkSoft, fontFamily = FontFamily.SansSerif, fontSize = 13.sp)
+                }
             }
         )
     }
@@ -155,7 +176,7 @@ private fun TopBar(onBack: () -> Unit) {
 @Composable
 private fun JournalHead(captures: List<Capture>) {
     val monthLabel = remember(captures) {
-        val newest = captures.firstOrNull() ?: return@remember "空白页"
+        val newest = captures.firstOrNull() ?: return@remember "还没有记录"
         val date = newest.createdAt.toLocalDate()
         "${date.year} 年 ${date.monthValue} 月"
     }
@@ -250,11 +271,11 @@ private fun DayDivider(date: LocalDate, count: Int) {
                 .height(1.dp)
                 .drawBehind {
                     drawLine(
-                        color = Paper.rule,
+                        color = Paper.inkFaint.copy(alpha = 0.75f),
                         start = Offset(0f, 0f),
                         end = Offset(size.width, 0f),
-                        strokeWidth = 1f,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 5f))
+                        strokeWidth = 1.2f,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 3f))
                     )
                 }
         )
@@ -275,24 +296,25 @@ private fun DayDivider(date: LocalDate, count: Int) {
 private fun JournalEntry(capture: Capture, no: Int, tilt: Float) {
     val tapeColor = tapeColorOf(capture.platformLabel)
 
-    Box(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
-        // 底下那张纸：错位一点，制造"叠了两张"的厚度感
+    Box(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+        // 垫在下面的那张纸：铺满整宽，颜色更深、角度略歪，
+        // 由于上面的卡片右下各内缩了几 dp，会露出一条边，形成"叠了两张"的厚度感
         Box(
             Modifier
                 .matchParentSize()
-                .padding(start = 6.dp, top = 5.dp)
-                .rotate(tilt + 0.8f)
+                .rotate(tilt + 1.4f)
                 .background(Paper.sheetBack, RoundedCornerShape(3.dp))
         )
 
         Column(
             Modifier
                 .fillMaxWidth()
+                .padding(end = 8.dp, bottom = 7.dp)
                 .rotate(tilt)
                 .shadow(2.dp, RoundedCornerShape(3.dp), clip = false)
                 .background(Paper.sheet, RoundedCornerShape(3.dp))
                 .border(0.5.dp, Paper.edge, RoundedCornerShape(3.dp))
-                .padding(start = 15.dp, end = 15.dp, top = 14.dp, bottom = 13.dp)
+                .padding(start = 15.dp, end = 15.dp, top = 20.dp, bottom = 13.dp)
         ) {
             Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
@@ -377,8 +399,8 @@ private fun JournalEntry(capture: Capture, no: Int, tilt: Float) {
             }
         }
 
-        // 和纸胶带：压在纸片左上角
-        Tape(capture.platformLabel, tapeColor, Modifier.offset(x = 6.dp, y = (-7).dp))
+        // 和纸胶带：压在纸片左上角，只覆盖边框，不压到标题
+        Tape(capture.platformLabel, tapeColor, Modifier.offset(x = 6.dp, y = (-10).dp))
     }
 }
 
@@ -445,12 +467,12 @@ private fun TimeRuler(capture: Capture) {
 // ---------------------------------------------------------------- 空页 / 页尾
 
 @Composable
-private fun BlankPage() {
+private fun BlankPage(modifier: Modifier = Modifier) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 26.dp)
-            .height(240.dp)
+            .then(modifier)
             .drawBehind {
                 drawRoundRect(
                     color = Paper.rule,
@@ -513,7 +535,7 @@ private fun Footer(count: Int, onClear: () -> Unit) {
 private object Paper {
     val bg = Color(0xFFF4EEE1)
     val sheet = Color(0xFFFDFAF2)
-    val sheetBack = Color(0xFFF3EBD9)
+    val sheetBack = Color(0xFFE7DBC1)
     val edge = Color(0xFFE2D6BE)
     val ink = Color(0xFF2F2A24)
     val inkSoft = Color(0xFF6E6558)
@@ -522,14 +544,14 @@ private object Paper {
     val seal = Color(0xFFB23A2E)
 }
 
-private val TILTS = listOf(-1.4f, 0.9f, -0.6f, 1.5f, -1.1f, 0.5f)
+private val TILTS = listOf(-2.2f, 1.4f, -1.0f, 2.2f, -1.6f, 0.8f)
 
 private fun DrawScope.paperTexture() {
     val step = 7.dp.toPx()
     var y = 0f
     while (y <= size.height) {
         drawLine(
-            color = Paper.ink.copy(alpha = 0.013f),
+            color = Paper.ink.copy(alpha = 0.022f),
             start = Offset(0f, y),
             end = Offset(size.width, y),
             strokeWidth = 1f
@@ -569,21 +591,4 @@ private fun weekday(date: LocalDate): String = when (date.dayOfWeek.value) {
     5 -> "周五"
     6 -> "周六"
     else -> "周日"
-}
-
-/** 手账页永远是浅色纸，状态栏图标必须切成深色，否则在暗色系统下会看不见 */
-@Composable
-private fun ForceLightStatusBar() {
-    val view = LocalView.current
-    if (view.isInEditMode) return
-    SideEffect {
-        val window = view.context.findActivity()?.window ?: return@SideEffect
-        WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = true
-    }
-}
-
-private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
-    is android.app.Activity -> this
-    is android.content.ContextWrapper -> baseContext.findActivity()
-    else -> null
 }
