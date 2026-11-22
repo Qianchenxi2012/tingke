@@ -6,6 +6,7 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,7 +51,7 @@ import com.tingke.demo.media.NotificationAccess
 import com.tingke.demo.media.TimeFmt
 
 @Composable
-fun MainScreen(vm: CaptureViewModel = viewModel()) {
+fun MainScreen(vm: CaptureViewModel = viewModel(), onOpenJournal: () -> Unit = {}) {
     val state by vm.state.collectAsState()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -78,7 +79,7 @@ fun MainScreen(vm: CaptureViewModel = viewModel()) {
             .padding(horizontal = 16.dp)
     ) {
         Spacer(Modifier.height(14.dp))
-        Header()
+        Header(onOpenJournal)
         Spacer(Modifier.height(16.dp))
 
         if (!state.permissionGranted) {
@@ -130,21 +131,48 @@ fun MainScreen(vm: CaptureViewModel = viewModel()) {
 }
 
 @Composable
-private fun Header() {
-    Column {
-        Text(
-            text = "听刻",
-            color = MaterialTheme.colorScheme.onBackground,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 1.sp
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = "读取系统媒体会话 · 自绘纯净卡 · 不截屏",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 12.sp
-        )
+private fun Header(onOpenJournal: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = "听刻",
+                color = MaterialTheme.colorScheme.onBackground,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 1.sp
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "读取系统媒体会话 · 自绘纯净卡 · 不截屏",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.clickable(onClick = onOpenJournal)
+        ) {
+            Row(
+                modifier = Modifier.padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "手账",
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 12.sp,
+                    letterSpacing = 0.5.sp
+                )
+                Spacer(Modifier.width(2.dp))
+                Text(
+                    text = "›",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 15.sp
+                )
+            }
+        }
     }
 }
 
