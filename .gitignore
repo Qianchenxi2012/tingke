@@ -6,3 +6,10 @@ local.properties
 .DS_Store
 captures.json
 .kotlin/
+
+# 签名材料与分发产物，绝不入库
+keystore/
+*.jks
+*.keystore
+dist/
+*.apk
