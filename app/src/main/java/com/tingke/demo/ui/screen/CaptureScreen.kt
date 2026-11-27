@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -34,6 +35,7 @@ import com.tingke.demo.ui.card.NoteStrip
 import com.tingke.demo.ui.card.PolaroidCard
 import com.tingke.demo.ui.card.PolaroidModel
 import com.tingke.demo.ui.component.InkButton
+import com.tingke.demo.ui.component.InkChip
 import com.tingke.demo.ui.component.RuleField
 import com.tingke.demo.ui.component.SectionLabel
 import com.tingke.demo.ui.deco.CandyDots
@@ -140,6 +142,59 @@ fun CaptureScreen(
             enabled = snapshot != null,
             seed = 11L
         )
+
+        Spacer(Modifier.height(18.dp))
+
+        // ---- 标签：最近用过的直接点，也能临时新建 ----
+        SectionLabel("贴个标签")
+        Spacer(Modifier.height(8.dp))
+
+        if (state.recentTags.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                state.recentTags.take(10).forEach { tag ->
+                    InkChip(
+                        text = "#" + tag,
+                        selected = tag in state.draftTags,
+                        onClick = { vm.toggleTag(tag) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+
+        Row(verticalAlignment = Alignment.Bottom) {
+            Box(Modifier.weight(1f)) {
+                RuleField(
+                    value = state.tagDraft,
+                    onValueChange = vm::updateTagDraft,
+                    placeholder = "新标签，最多 8 个字",
+                    enabled = snapshot != null,
+                    seed = 23L
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            InkButton(
+                text = "加上",
+                onClick = vm::addTagFromDraft,
+                enabled = snapshot != null && state.tagDraft.isNotBlank(),
+                filled = false
+            )
+        }
+
+        if (state.draftTags.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                state.draftTags.forEach { tag ->
+                    InkChip(text = "#" + tag + " ×", selected = true, onClick = { vm.toggleTag(tag) })
+                }
+            }
+        }
 
         Spacer(Modifier.height(18.dp))
 

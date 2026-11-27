@@ -11,6 +11,8 @@ import com.tingke.demo.data.BoardStore
 import com.tingke.demo.data.Capture
 import com.tingke.demo.data.CaptureStore
 import com.tingke.demo.data.CoverStore
+import com.tingke.demo.data.UpdateChecker
+import com.tingke.demo.data.UpdateInfo
 import com.tingke.demo.data.ItemPlacement
 import com.tingke.demo.media.NoSessionAccessException
 import com.tingke.demo.media.NotificationAccess
@@ -20,6 +22,7 @@ import com.tingke.demo.ui.card.clearCoverMemoryCache
 import com.tingke.demo.ui.theme.TingkePrefs
 import com.tingke.demo.ui.theme.TingkeThemeId
 import com.tingke.demo.widget.TingkeWidgetProvider
+import com.tingke.demo.BuildConfig
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,8 +45,24 @@ data class UiState(
     val themeId: TingkeThemeId = TingkeThemeId.MACARON,
     val devUnlocked: Boolean = false,
     val devPreviewWidthDp: Int = 320,
-    val savedTick: Int = 0
+    val savedTick: Int = 0,
+    /** 采集页正在编辑的标签 */
+    val draftTags: List<String> = emptyList(),
+    val tagDraft: String = "",
+    /** 刚保存的那条，手账页据此把视图飞过去 */
+    val focusId: String? = null,
+    val updateChecking: Boolean = false,
+    val updateInfo: UpdateInfo? = null,
+    val updateError: String? = null
 ) {
+    /** 最近用过的标签：记录按新到旧，所以直接去重取前几个 */
+    val recentTags: List<String>
+        get() = captures.asSequence()
+            .flatMap { it.tags.asSequence() }
+            .distinct()
+            .take(10)
+            .toList()
+
     val current: PlayerSnapshot?
         get() = sessions.firstOrNull { it.packageName == selectedPackage } ?: sessions.firstOrNull()
 
@@ -194,6 +213,30 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         _state.update { it.copy(segmentStartMs = null, segmentPackage = null) }
     }
 
+    fun updateTagDraft(text: String) {
+        _state.update { it.copy(tagDraft = text.take(8)) }
+    }
+
+    fun toggleTag(tag: String) {
+        _state.update { s ->
+            s.copy(
+                draftTags = if (tag in s.draftTags) s.draftTags - tag
+                else (s.draftTags + tag).distinct().take(5)
+            )
+        }
+    }
+
+    fun addTagFromDraft() {
+        val tag = _state.value.tagDraft.trim()
+        if (tag.isEmpty()) return
+        _state.update { s ->
+            s.copy(
+                draftTags = (s.draftTags + tag).distinct().take(5),
+                tagDraft = ""
+            )
+        }
+    }
+
     fun save() {
         val s = _state.value
         val snapshot = s.current ?: return
@@ -214,7 +257,8 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
             note = s.note.trim(),
             trackIndex = snapshot.trackIndex,
             trackTotal = snapshot.trackTotal,
-            coverFile = coverFile
+            coverFile = coverFile,
+            tags = s.draftTags
         )
         val merged = store.add(capture)
         Log.i(
@@ -222,18 +266,64 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
             "保存记录 id=${capture.id.take(8)} pkg=${capture.packageName} " +
                 "pos=${capture.positionMs}/${capture.durationMs} " +
                 "segment=${capture.segmentStartMs}..${capture.segmentEndMs} " +
-                "noteLen=${capture.note.length} cover=${coverFile ?: "无"} 库内共 ${merged.size} 条"
+                "noteLen=${capture.note.length} cover=${coverFile ?: "无"} " +
+                "tags=${capture.tags} 库内共 ${merged.size} 条"
         )
+
+        // 落位：优先贴着同标签的旧卡片，没有则顺延到已有内容下方
+        val board = _board.value
+        val anchors = merged.asSequence()
+            .filter { it.id != capture.id && it.tags.any { t -> t in capture.tags } }
+            .mapNotNull { board.cards[it.id] }
+            .toList()
+        val seed = capture.id.hashCode().toLong()
+        val card = BoardStore.placeNearTag(
+            existing = board.cards.values.toList(),
+            anchors = anchors,
+            index = merged.indexOfFirst { it.id == capture.id },
+            seed = seed
+        )
+        val notes = if (capture.note.isNotBlank()) {
+            board.notes + (capture.id to BoardStore.defaultNote(card, seed))
+        } else {
+            board.notes
+        }
+        _board.value = board.copy(cards = board.cards + (capture.id to card), notes = notes)
+        boardStore.save(_board.value)
+
         _state.update {
             it.copy(
                 captures = merged,
                 note = "",
+                draftTags = emptyList(),
+                tagDraft = "",
                 segmentStartMs = null,
                 segmentPackage = null,
-                savedTick = it.savedTick + 1
+                savedTick = it.savedTick + 1,
+                focusId = capture.id
             )
         }
         syncWidget()
+    }
+
+    /** 只在用户主动点击时请求一次；失败静默，不影响任何主流程 */
+    fun checkUpdate() {
+        if (_state.value.updateChecking) return
+        _state.update { it.copy(updateChecking = true, updateError = null, updateInfo = null) }
+        viewModelScope.launch {
+            val result = UpdateChecker.check(BuildConfig.VERSION_NAME)
+            _state.update {
+                it.copy(
+                    updateChecking = false,
+                    updateInfo = result.getOrNull(),
+                    updateError = result.exceptionOrNull()?.message
+                )
+            }
+        }
+    }
+
+    fun dismissUpdate() {
+        _state.update { it.copy(updateInfo = null, updateError = null) }
     }
 
     fun clearCaptures() {

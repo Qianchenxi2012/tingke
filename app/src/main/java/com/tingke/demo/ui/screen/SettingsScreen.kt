@@ -2,7 +2,9 @@ package com.tingke.demo.ui.screen
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -102,9 +104,24 @@ fun SettingsScreen(
         Spacer(Modifier.height(26.dp))
         SectionLabel("更新")
         Spacer(Modifier.height(10.dp))
-        SettingLine(label = "检查更新", value = "离线版")
+        SettingLine(
+            label = "检查更新",
+            value = when {
+                state.updateChecking -> "检查中…"
+                state.updateInfo?.isNewer == true -> "有新版 ${state.updateInfo?.version}"
+                state.updateInfo != null -> "已是最新"
+                state.updateError != null -> "没连上"
+                else -> "点一下检查"
+            },
+            action = if (state.updateChecking) null else "检查",
+            onAction = { vm.checkUpdate() }
+        )
         Text(
-            text = "这一版还没接更新源；接入后装了新版会在这里提示。",
+            text = if (state.updateError != null) {
+                "这次没连上更新源，稍后再试。当前 ${appVersion(context)}"
+            } else {
+                "从 GitHub Releases 读版本号，只在你点的时候请求一次。当前 ${appVersion(context)}"
+            },
             style = TingkeType.Body.copy(fontSize = 11.sp),
             color = palette.inkFaint,
             modifier = Modifier.padding(top = 6.dp)
@@ -123,6 +140,56 @@ fun SettingsScreen(
             version = appVersion(context),
             onUnlock = { vm.unlockDeveloper() }
         )
+
+        state.updateInfo?.let { info ->
+            AlertDialog(
+                onDismissRequest = { vm.dismissUpdate() },
+                containerColor = palette.sheet,
+                titleContentColor = palette.ink,
+                textContentColor = palette.inkSoft,
+                shape = TingkeShapes.Card,
+                title = {
+                    Text(
+                        text = if (info.isNewer) "有新版本 ${info.version}" else "已经是最新",
+                        style = TingkeType.Sub
+                    )
+                },
+                text = {
+                    Text(
+                        text = if (info.isNewer) {
+                            info.notes.ifBlank { "去 Release 页面看看改了什么。" } +
+                                if (info.sizeBytes > 0) "\n\n安装包 ${info.sizeBytes / 1024 / 1024} MB" else ""
+                        } else {
+                            "当前 ${appVersion(context)}，没有更新的版本。"
+                        },
+                        style = TingkeType.Body
+                    )
+                },
+                confirmButton = {
+                    if (info.isNewer) {
+                        Text(
+                            text = "去下载",
+                            modifier = Modifier
+                                .clickable {
+                                    openUrl(context, info.apkUrl.ifBlank { info.pageUrl })
+                                    vm.dismissUpdate()
+                                }
+                                .padding(8.dp),
+                            style = TingkeType.Body.copy(fontSize = 13.sp),
+                            color = palette.accent
+                        )
+                    }
+                },
+                dismissButton = {
+                    Text(
+                        text = "算了",
+                        modifier = Modifier.clickable { vm.dismissUpdate() }.padding(8.dp),
+                        style = TingkeType.Body.copy(fontSize = 13.sp),
+                        color = palette.inkSoft
+                    )
+                }
+            )
+        }
 
         if (state.devUnlocked) {
             Spacer(Modifier.height(18.dp))
@@ -268,6 +335,17 @@ private fun VersionLine(version: String, onUnlock: () -> Unit) {
         style = TingkeType.Meta.copy(fontSize = 10.sp),
         color = palette.inkFaint
     )
+}
+
+private fun openUrl(context: Context, url: String) {
+    if (url.isBlank()) return
+    runCatching {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }.onFailure {
+        Toast.makeText(context, "没有可用的浏览器", Toast.LENGTH_SHORT).show()
+    }
 }
 
 private fun appVersion(context: Context): String = runCatching {

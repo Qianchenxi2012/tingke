@@ -21,7 +21,9 @@ data class Capture(
     val trackIndex: Int,
     val trackTotal: Int,
     /** 封面文件名（相对 covers/ 目录）；旧数据无此键时为 null */
-    val coverFile: String? = null
+    val coverFile: String? = null,
+    /** 标签，最多 5 个；旧数据无此键时为空表 */
+    val tags: List<String> = emptyList()
 )
 
 /**
@@ -102,6 +104,7 @@ class CaptureStore(
                     put("trackIndex", item.trackIndex)
                     put("trackTotal", item.trackTotal)
                     put("coverFile", item.coverFile ?: "")
+                    put("tags", item.tags.joinToString("|"))
                 }
             )
         }
@@ -122,7 +125,15 @@ class CaptureStore(
         note = optString("note"),
         trackIndex = optInt("trackIndex"),
         trackTotal = optInt("trackTotal"),
-        coverFile = optString("coverFile").takeIf { it.isNotBlank() }
+        coverFile = optString("coverFile").takeIf { it.isNotBlank() },
+        // 兼容两种历史写法：本应用写的 "a|b"，以及早期夹具里的 JSON 数组
+        tags = when (val raw = opt("tags")) {
+            is JSONArray -> (0 until raw.length())
+                .map { raw.optString(it).trim() }
+                .filter { it.isNotBlank() }
+            null -> emptyList()
+            else -> raw.toString().split("|").map { it.trim() }.filter { it.isNotBlank() }
+        }.take(5)
     )
 
     private companion object {

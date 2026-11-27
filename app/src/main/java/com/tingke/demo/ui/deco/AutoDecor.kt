@@ -47,11 +47,19 @@ private data class DoodleSpec(
     val alpha: Float
 )
 
-private fun specOf(seed: Long, chance: Float, minSize: Dp, maxSize: Dp, scale: Float): DoodleSpec? {
+private fun specOf(
+    seed: Long,
+    chance: Float,
+    minSize: Dp,
+    maxSize: Dp,
+    scale: Float,
+    avoidEnds: Boolean = false
+): DoodleSpec? {
     if (splitMix(seed, 1) > chance) return null
     val shape = DoodleShape.entries[(splitMix(seed, 2) * DoodleShape.entries.size).toInt()
         .coerceIn(0, DoodleShape.entries.size - 1)]
-    val anchor = when ((splitMix(seed, 3) * 4).toInt().coerceIn(0, 3)) {
+    val slot = (splitMix(seed, 3) * 4).toInt().coerceIn(0, 3)
+    val anchor = when (if (avoidEnds && (slot == 0 || slot == 1)) 2 else slot) {
         0 -> Alignment.TopEnd
         1 -> Alignment.BottomEnd
         2 -> Alignment.CenterStart
@@ -75,10 +83,12 @@ private fun specOf(seed: Long, chance: Float, minSize: Dp, maxSize: Dp, scale: F
 
 /** 卡片外环上的点缀。必须放在卡片节点那个「比纸大 28dp」的 Box 里。 */
 @Composable
-fun BoxScope.CardDoodle(seedKey: String) {
+fun BoxScope.CardDoodle(seedKey: String, avoidEnds: Boolean = false) {
     val palette = tingkePalette
     val seed = seedOf(seedKey, "card-doodle")
-    val spec = remember(seed) { specOf(seed, chance = 0.72f, minSize = 16.dp, maxSize = 24.dp, scale = 1f) } ?: return
+    val spec = remember(seed, avoidEnds) {
+        specOf(seed, chance = 0.72f, minSize = 16.dp, maxSize = 24.dp, scale = 1f, avoidEnds = avoidEnds)
+    } ?: return
 
     // 往墨色里混一点：浅色主题里纯 primary 会糊得看不见，混墨后才像"压在纸上的颜料"
     val raw = when (spec.colorSlot) {

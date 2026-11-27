@@ -103,6 +103,60 @@ class BoardStore(context: Context) {
         /** 卡片默认宽度（dp）。拍立得几何是 107×88，所以高度随之确定。 */
         const val CARD_W = 208f
 
+        /** 卡片节点实际占位（含四周 14dp 外环 + 便签预留），用于排布避让 */
+        const val NODE_W = CARD_W + 28f
+        const val NODE_H = CARD_W * 1.216f + 28f + 130f
+
+        /**
+         * 按标签聚簇落位：新记录优先贴在"同标签旧卡片"周围，
+         * 以质心为圆心按 5 圈 × 8 个方向找第一个不重叠的位置；
+         * 半径逐圈变大，所以既不会挤在一起，也不会飘得太远。
+         */
+        fun placeNearTag(
+            existing: List<ItemPlacement>,
+            anchors: List<ItemPlacement>,
+            index: Int,
+            seed: Long
+        ): ItemPlacement {
+            fun free(x: Float, y: Float): Boolean = existing.none { p ->
+                kotlin.math.abs(p.x - x) < NODE_W + 26f &&
+                    kotlin.math.abs(p.y - y) < NODE_H + 34f
+            }
+
+            fun tilt(i: Int) = TILT_PRESETS[((i % TILT_PRESETS.size) + TILT_PRESETS.size) % TILT_PRESETS.size]
+
+            if (anchors.isEmpty()) {
+                // 没有同标签：顺着已有内容往下排，保持"新的一张贴在桌面下沿"
+                val maxY = existing.maxOfOrNull { it.y } ?: 0f
+                var y = maxY + NODE_H + 46f
+                val x = (40f + (splitMix(seed, 1) - 0.5f) * 70f).coerceAtLeast(16f)
+                while (!free(x, y)) y += 48f
+                return ItemPlacement(x, y, tilt(index))
+            }
+
+            val cx = anchors.map { it.x }.average().toFloat()
+            val cy = anchors.map { it.y }.average().toFloat()
+            val radii = floatArrayOf(255f, 330f, 415f, 505f, 600f, 700f)
+
+            for ((ring, r) in radii.withIndex()) {
+                for (d in 0 until 8) {
+                    val angle = Math.toRadians(((ring % 2) * 22.5 + d * 45.0 + (splitMix(seed, d + ring * 9) - 0.5) * 16).toDouble())
+                    val x = (cx + kotlin.math.cos(angle).toFloat() * r * 1.18f).coerceAtLeast(16f)
+                    val y = (cy + kotlin.math.sin(angle).toFloat() * r).coerceAtLeast(80f)
+                    if (free(x, y)) return ItemPlacement(x, y, tilt(index + d))
+                }
+            }
+
+            // 实在挤不下：退化成往下追加
+            var y = (existing.maxOfOrNull { it.y } ?: 0f) + NODE_H + 46f
+            var x = 30f
+            while (!free(x, y)) {
+                y += 52f
+                x = 30f + (splitMix(seed, y.toInt()) - 0.5f) * 40f
+            }
+            return ItemPlacement(x.coerceAtLeast(16f), y, tilt(index))
+        }
+
         /** 记录里没存过位置时，按序号给一个松散的三列散布位 */
         fun defaultCard(index: Int, seed: Long): ItemPlacement {
             val col = index % 3

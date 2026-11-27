@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -77,6 +78,7 @@ import com.tingke.demo.ui.theme.TingkeThemeId
 import com.tingke.demo.ui.theme.TingkeType
 import com.tingke.demo.ui.theme.tingkePalette
 import kotlinx.coroutines.delay
+import java.time.LocalDate
 import kotlin.math.ceil
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -112,6 +114,16 @@ fun JournalScreen(
     var scale by remember { mutableStateOf(board.viewScale.coerceIn(MIN_SCALE, MAX_SCALE)) }
     var pan by remember { mutableStateOf(Offset(board.viewX, board.viewY)) }
     var showHint by remember { mutableStateOf(true) }
+    var dayFilter by remember { mutableStateOf<LocalDate?>(null) }
+    var showTimeMachine by remember { mutableStateOf(false) }
+    var showExportPicker by remember { mutableStateOf(false) }
+    var exportSet by remember { mutableStateOf<List<Capture>?>(null) }
+    var exportHeading by remember { mutableStateOf("听刻手账") }
+
+    // 画布上实际显示的记录：时光机选中某天时只留那天
+    val visible = remember(captures, dayFilter) {
+        if (dayFilter == null) captures else captures.filter { it.createdAt.toLocalDate() == dayFilter }
+    }
 
     var actionTarget by remember { mutableStateOf<Capture?>(null) }
     var editTarget by remember { mutableStateOf<Capture?>(null) }
@@ -180,6 +192,39 @@ fun JournalScreen(
             scale = next
         }
 
+        // 用帧循环做缓出，避免引入额外的动画依赖
+        suspend fun animateViewTo(targetPan: Offset, targetScale: Float) {
+            val startPan = pan
+            val startScale = scale
+            val frames = 16
+            for (i in 1..frames) {
+                val t = i / frames.toFloat()
+                val e = 1f - (1f - t) * (1f - t)
+                pan = startPan + (targetPan - startPan) * e
+                scale = startScale + (targetScale - startScale) * e
+                withFrameNanos { }
+            }
+        }
+
+        // 刚保存的那条：把视图飞过去，落在屏幕中心
+        LaunchedEffect(state.focusId) {
+            val id = state.focusId ?: return@LaunchedEffect
+            val placement = vm.board.value.cards[id] ?: return@LaunchedEffect
+            val targetScale = 0.82f
+            val target = Offset(
+                viewW / 2f - (placement.x + CardWidth.value / 2f) * density * targetScale,
+                viewH / 2f - (placement.y + 150f) * density * targetScale
+            )
+            animateViewTo(target, targetScale)
+        }
+
+        // 切换日期筛选时，把当天内容框进视口
+        LaunchedEffect(dayFilter) {
+            if (dayFilter == null) return@LaunchedEffect
+            val fit = fitToContent(visible, vm.board.value, viewW, viewH, density) ?: return@LaunchedEffect
+            animateViewTo(Offset(fit.first, fit.second), fit.third)
+        }
+
         // ---- 纸片层：整层做一次平移缩放变换 ----
         Box(
             Modifier
@@ -193,14 +238,14 @@ fun JournalScreen(
                     clip = false
                 }
         ) {
-            captures.forEachIndexed { index, capture ->
+            visible.forEachIndexed { index, capture ->
                 val card = board.cards[capture.id] ?: return@forEachIndexed
                 val note = board.notes[capture.id]
 
                 CardNode(
                     capture = capture,
                     placement = card,
-                    number = captures.size - index,
+                    number = visible.size - index,
                     density = density,
                     recordInto = if (exportTarget?.id == capture.id) exportLayer else null,
                     onMove = { dx, dy -> vm.moveCardBy(capture.id, dx, dy) },
@@ -224,7 +269,7 @@ fun JournalScreen(
         }
 
         // ---- 空态 ----
-        if (captures.isEmpty()) {
+        if (visible.isEmpty()) {
             Column(
                 Modifier.align(Alignment.Center).padding(horizontal = 40.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -239,9 +284,30 @@ fun JournalScreen(
             }
         }
 
+        // ---- 日期筛选指示 ----
+        dayFilter?.let { day ->
+            Row(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 4.dp)
+                    .background(palette.sheet, TingkeShapes.Button)
+                    .clickable { dayFilter = null }
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "%02d.%02d · %d 条".format(day.monthValue, day.dayOfMonth, visible.size),
+                    style = TingkeType.Label.copy(fontSize = 10.sp),
+                    color = palette.inkSoft
+                )
+                Spacer(Modifier.width(6.dp))
+                Text("×", style = TingkeType.Meta, color = palette.inkFaint)
+            }
+        }
+
         // ---- 页头 ----
         BoardHeader(
-            count = captures.size,
+            count = visible.size,
             scale = scale,
             modifier = Modifier
                 .align(Alignment.TopStart)
@@ -271,7 +337,7 @@ fun JournalScreen(
             MiniButton("缩小") { zoomAround(0.8f) }
             Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(0.5.dp).background(palette.rule))
             MiniButton("定位") {
-                val fit = fitToContent(captures, board, viewW, viewH, density)
+                val fit = fitToContent(visible, board, viewW, viewH, density)
                 if (fit != null) {
                     pan = Offset(fit.first, fit.second)
                     scale = fit.third
@@ -282,6 +348,33 @@ fun JournalScreen(
             }
         }
 
+        // ---- 底部：时光机与导出 ----
+        Column(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            if (showHint && visible.isNotEmpty()) {
+                Text(
+                    text = "拖动纸片摆放 · 双指缩放 · 双击轻转",
+                    modifier = Modifier
+                        .background(palette.paper.copy(alpha = 0.92f), TingkeShapes.Paper)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    style = TingkeType.Body.copy(fontSize = 10.sp),
+                    color = palette.inkFaint
+                )
+                Spacer(Modifier.height(6.dp))
+            }
+            Row(
+                Modifier
+                    .background(palette.sheet, TingkeShapes.Button)
+                    .padding(horizontal = 4.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BottomChip("时光机") { showTimeMachine = true }
+                Box(Modifier.width(0.5.dp).height(16.dp).background(palette.rule))
+                BottomChip("导出") { showExportPicker = true }
+            }
+        }
     }
 
     // ---- 各种弹窗（沿用采集页的同一套） ----
@@ -327,6 +420,38 @@ fun JournalScreen(
                 deleteTarget = null
             },
             onDismiss = { deleteTarget = null }
+        )
+    }
+
+    if (showTimeMachine) {
+        TimeMachineDialog(
+            captures = captures,
+            selected = dayFilter,
+            onPick = { picked ->
+                dayFilter = picked
+                if (picked != null) showTimeMachine = false
+            },
+            onDismiss = { showTimeMachine = false }
+        )
+    }
+
+    if (showExportPicker) {
+        ExportPickerDialog(
+            captures = captures,
+            onPick = { heading, items ->
+                showExportPicker = false
+                exportHeading = heading
+                exportSet = items
+            },
+            onDismiss = { showExportPicker = false }
+        )
+    }
+
+    exportSet?.let { items ->
+        ExportDialog(
+            captures = items,
+            heading = exportHeading,
+            onDismiss = { exportSet = null }
         )
     }
 }
@@ -465,7 +590,48 @@ private fun CardNode(
             )
         }
         }
-        CardDoodle(capture.id)
+        CardDoodle(capture.id, avoidEnds = capture.tags.isNotEmpty())
+        if (capture.tags.isNotEmpty()) {
+            TagSticker(
+                tags = capture.tags,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = (-2).dp, y = (-9).dp)
+                    .graphicsLayer { rotationZ = 2.4f }
+            )
+        }
+    }
+}
+
+/** 贴在卡片右下角的一小条标签纸，最多显示两个，多出来的折成 +n */
+@Composable
+private fun TagSticker(tags: List<String>, modifier: Modifier = Modifier) {
+    val palette = tingkePalette
+    Row(
+        modifier
+            .shadow(1.dp, TingkeShapes.Paper, clip = false)
+            .background(palette.tapes[0].copy(alpha = 0.92f), TingkeShapes.Paper)
+            .padding(horizontal = 6.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        tags.take(2).forEachIndexed { index, tag ->
+            if (index > 0) {
+                Text("·", style = TingkeType.Meta.copy(fontSize = 8.sp), color = palette.inkFaint)
+            }
+            Text(
+                text = "#" + tag,
+                style = TingkeType.Label.copy(fontSize = 9.sp, letterSpacing = 0.2.sp),
+                color = palette.ink.copy(alpha = 0.86f),
+                maxLines = 1
+            )
+        }
+        if (tags.size > 2) {
+            Text(
+                text = " +${tags.size - 2}",
+                style = TingkeType.Meta.copy(fontSize = 8.sp),
+                color = palette.inkFaint
+            )
+        }
     }
 }
 
@@ -650,6 +816,21 @@ private fun fitToContent(
     val panX = viewW / 2f - ((minX + maxX) / 2f) * density * fit
     val panY = viewH * 0.53f - ((minY + maxY) / 2f) * density * fit
     return Triple(panX, panY, fit)
+}
+
+/** 画布底部的小胶囊按钮 */
+@Composable
+private fun BottomChip(label: String, onClick: () -> Unit) {
+    val palette = tingkePalette
+    Text(
+        text = label,
+        modifier = Modifier
+            .clip(TingkeShapes.Paper)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        style = TingkeType.Label.copy(fontSize = 11.sp),
+        color = palette.inkSoft
+    )
 }
 
 /** 工具条里的一行：整行可点，文字居中 */

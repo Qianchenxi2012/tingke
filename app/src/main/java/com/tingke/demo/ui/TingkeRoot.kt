@@ -1,6 +1,14 @@
 package com.tingke.demo.ui
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -69,9 +77,12 @@ fun TingkeRoot() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    // 保存后自动落到手账页：写下的那一刻就该看见它被贴上去
     LaunchedEffect(state.savedTick) {
         if (state.savedTick > 0) {
-            Toast.makeText(context, "记下了", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "贴好了", Toast.LENGTH_SHORT).show()
+            showDev = false
+            tab = 1
         }
     }
 
@@ -81,11 +92,30 @@ fun TingkeRoot() {
 
         Column(Modifier.fillMaxSize().background(palette.paper)) {
             Box(Modifier.weight(1f)) {
-                when {
-                    tab == 0 -> CaptureScreen(state = state, vm = vm, scrollState = captureScroll)
-                    tab == 1 -> JournalScreen(state = state, vm = vm)
-                    showDev -> DevOptionsScreen(state = state, vm = vm, onBack = { showDev = false })
-                    else -> SettingsScreen(state = state, vm = vm, onOpenDev = { showDev = true })
+                val page = when {
+                    tab == 0 -> 0
+                    tab == 1 -> 1
+                    showDev -> 3
+                    else -> 2
+                }
+                AnimatedContent(
+                    targetState = page,
+                    transitionSpec = {
+                        val forward = targetState >= initialState
+                        val enter = slideInHorizontally(tween(280)) { w -> if (forward) w / 7 else -w / 7 } +
+                            fadeIn(tween(240))
+                        val exit = slideOutHorizontally(tween(280)) { w -> if (forward) -w / 9 else w / 9 } +
+                            fadeOut(tween(200))
+                        (enter togetherWith exit).using(SizeTransform(clip = false))
+                    },
+                    label = "page"
+                ) { current ->
+                    when (current) {
+                        0 -> CaptureScreen(state = state, vm = vm, scrollState = captureScroll)
+                        1 -> JournalScreen(state = state, vm = vm)
+                        3 -> DevOptionsScreen(state = state, vm = vm, onBack = { showDev = false })
+                        else -> SettingsScreen(state = state, vm = vm, onOpenDev = { showDev = true })
+                    }
                 }
             }
             PaperNavBar(selected = tab, onSelect = {

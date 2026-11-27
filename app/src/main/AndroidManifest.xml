@@ -3,8 +3,10 @@
 
     <!--
       仅使用「通知使用权」读取系统媒体会话（MediaSession）的元数据与播放状态。
-      不申请：读屏 / 无障碍 / 悬浮窗 / 截屏（MediaProjection）/ 网络 / 存储。
+      另外申请 INTERNET 只为「检查更新」读一次 GitHub Releases，不上传任何数据。
+      不申请：读屏 / 无障碍 / 悬浮窗 / 截屏（MediaProjection）/ 存储。
     -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:allowBackup="false"
