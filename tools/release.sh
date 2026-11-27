@@ -93,13 +93,10 @@ echo ""
 echo "=== 3/4 打标签 ==="
 git tag "$TAG"
 PUSHED=0
-for i in 1 2 3 4 5; do
-  echo "[tag] 第 $i 次推送 $TAG"
-  if git push origin "$TAG"; then PUSHED=1; break; fi
-  sleep $((i * 2))
-done
-if [[ "$PUSHED" == "0" ]]; then
-  echo "[tag] git 推送失败，改用 API 建引用"
+if ./tools/push.sh --tags; then
+  PUSHED=1
+else
+  echo "[tag] 两条链路都失败，改用 API 建引用"
   SHA_COMMIT="$(git rev-parse HEAD)"
   "$GH" api --method POST "repos/{owner}/{repo}/git/refs" \
     -f ref="refs/tags/$TAG" -f sha="$SHA_COMMIT" >/dev/null && PUSHED=1
