@@ -11,6 +11,7 @@ captures.json
 keystore/
 *.jks
 *.keystore
+keystore.properties
 dist/
 *.apk
 
