@@ -1,0 +1,599 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>听刻 · 把这一秒留下来</title>
+<style>
+  :root{
+    --bg:#F2EEE6;
+    --ink:#1B1917;
+    --dim:#6C665D;
+    --faint:#9C9488;
+    --accent:#B4552F;
+    --ease:cubic-bezier(.16,1,.3,1);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:/n    radial-gradient(120% 70% at 50% 0%, #FAF7F1 0%, #F2EEE6 55%, #EBE6DC 100%);
+    color:var(--ink);
+    font-family:-apple-system,"SF Pro Display","SF Pro Text","PingFang SC","Microsoft YaHei","Helvetica Neue",Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;overflow:hidden}
+  #stage{position:fixed;inset:0;overflow:hidden}
+
+  .scene{position:absolute;inset:0;display:grid;place-items:center;
+    opacity:0;visibility:hidden;
+    transition:opacity 1s var(--ease), visibility 0s linear 1s;
+    padding:0 7vw}
+  .scene.active{opacity:1;visibility:visible;transition:opacity 1s var(--ease), visibility 0s}
+  .scene.leaving{opacity:0}
+
+  .rise{opacity:0;transform:translateY(26px);
+    transition:opacity 1.1s var(--ease), transform 1.1s var(--ease);
+    transition-delay:var(--d,0ms)}
+  .scene.active .rise{opacity:1;transform:none}
+
+  /* ---------- 排版 ---------- */
+  .eyebrow{font-size:clamp(11px,1.05vw,15px);letter-spacing:.42em;
+    color:var(--faint);text-transform:uppercase}
+  .kicker{font-size:clamp(11px,1vw,14px);letter-spacing:.3em;color:var(--faint)}
+  h1{font-size:clamp(56px,8.6vw,150px);line-height:.98;letter-spacing:-.045em;font-weight:600}
+  h2{font-size:clamp(34px,4.9vw,84px);line-height:1.04;letter-spacing:-.035em;font-weight:600;white-space:pre-line}
+  .sub{margin-top:2.2vh;font-size:clamp(14px,1.35vw,21px);color:var(--dim);letter-spacing:.01em;line-height:1.7}
+  .body{margin-top:2.4vh;font-size:clamp(13px,1.15vw,18px);color:var(--dim);line-height:1.85;max-width:33ch}
+  .hair{height:1px;background:linear-gradient(90deg,rgba(27,25,23,.20),rgba(27,25,23,0));margin:3.2vh 0}
+  .accent{color:var(--accent)}
+
+  /* ---------- 两栏 ---------- */
+  .split{display:grid;grid-template-columns:1.05fr .95fr;gap:4vw;align-items:center;
+    width:100%;max-width:1480px}
+  .split .copy{justify-self:start;max-width:680px}
+
+  /* ---------- 手机 ---------- */
+  .phone{position:relative;justify-self:center;
+    width:min(30.5vh,300px);aspect-ratio:1220/2700;
+    border-radius:clamp(22px,2.4vw,38px);
+    background:#141312;
+    padding:6px;
+    box-shadow:0 30px 70px rgba(70,58,44,.20), 0 6px 18px rgba(70,58,44,.10), 0 0 0 1px rgba(0,0,0,.06) inset;
+    opacity:0;transform:translateY(34px) scale(.965);
+    transition:opacity 1.4s var(--ease), transform 1.6s var(--ease)}
+  .scene.active .phone{opacity:1;transform:none}
+  .phone img{width:100%;height:100%;object-fit:cover;border-radius:calc(clamp(22px,2.4vw,38px) - 6px);
+    display:block}
+  .phone.small{width:min(26vh,255px)}
+
+  /* 出片：显影白幕 */
+  .develop{position:absolute;inset:6px;border-radius:calc(clamp(22px,2.4vw,38px) - 6px);
+    background:#fff;opacity:.96;transition:opacity 4.4s linear 1.1s}
+  .scene.active .develop{opacity:0}
+
+
+  /* ---------- App 复刻（样片卡） ---------- */
+  .app{width:100%;height:100%;border-radius:inherit;overflow:hidden;
+    background:#FAF3E7;padding:18px 15px;display:flex;flex-direction:column;gap:13px}
+  .app-head{display:flex;align-items:baseline;justify-content:space-between}
+  .app-head b{font-family:"Songti SC","Noto Serif SC",serif;font-weight:600;
+    font-size:22px;color:#3A3330;letter-spacing:.02em}
+  .app-head span{font-size:9.5px;color:#A2958A;letter-spacing:.16em}
+  .app-paper{background:#FFFCF5;border-radius:3px;padding:7px 7px 0;
+    box-shadow:0 10px 30px rgba(58,51,48,.16), 0 0 0 .5px rgba(58,51,48,.08);
+    transform:rotate(-1.6deg);position:relative}
+  .app-tape{position:absolute;left:14px;top:-7px;width:52px;height:14px;
+    background:rgba(243,201,208,.92);transform:rotate(-4deg);
+    box-shadow:0 1px 2px rgba(0,0,0,.08)}
+  .app-photo{aspect-ratio:1/1;border-radius:1px;position:relative;overflow:hidden;
+    background:
+      radial-gradient(60% 55% at 38% 34%, rgba(239,169,180,.85) 0%, rgba(239,169,180,0) 70%),
+      radial-gradient(55% 50% at 74% 66%, rgba(168,216,200,.8) 0%, rgba(168,216,200,0) 72%),
+      radial-gradient(45% 45% at 82% 26%, rgba(232,180,92,.55) 0%, rgba(232,180,92,0) 70%),
+      #FBF6EA}
+  .app-photo em{position:absolute;inset:0;display:grid;place-items:center;
+    font-family:"Songti SC","SimSun","Noto Serif SC","Microsoft YaHei",serif;font-style:normal;
+    font-size:46px;font-weight:600;color:rgba(58,51,48,.46)}
+  .app-chin{padding:8px 3px 9px}
+  .app-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:5px}
+  .app-badge{font-size:9px;letter-spacing:.06em;color:#6F655C;
+    background:rgba(239,169,180,.55);padding:2px 5px;border-radius:2px}
+  .app-no{font-size:9px;color:#A2958A;letter-spacing:.1em}
+  .app-title{font-family:"Songti SC","Noto Serif SC",serif;font-size:19px;
+    color:#3A3330;line-height:1.25;letter-spacing:.01em}
+  .app-meta{font-size:10px;color:#8C8177;margin-top:3px;line-height:1.4}
+  .app-rule{margin-top:7px;height:2px;background:rgba(58,51,48,.10);border-radius:2px;position:relative}
+  .app-rule::after{content:"";position:absolute;left:34%;top:-1px;width:26%;
+    height:4px;background:rgba(196,112,95,.55);border-radius:2px}
+  .app-note{background:#FFFCF5;border-radius:2px;padding:8px 9px 8px 14px;position:relative;
+    box-shadow:0 6px 18px rgba(58,51,48,.10);transform:rotate(1deg)}
+  .app-note::before{content:"";position:absolute;left:6px;top:9px;bottom:9px;width:2px;
+    background:rgba(232,180,92,.65);border-radius:2px}
+  .app-note p{font-family:"Songti SC","Noto Serif SC",serif;font-size:13px;color:#3A3330;line-height:1.5}
+  .app-tags{display:flex;gap:5px;flex-wrap:wrap}
+  .app-tags span{font-size:9px;color:#3A3330;background:rgba(232,180,92,.32);
+    padding:3px 6px;border-radius:2px}
+  .app-tags span.ghost{background:transparent;box-shadow:inset 0 0 0 .5px rgba(58,51,48,.18);color:#8C8177}
+
+  .app-input{margin-top:auto;border-bottom:.5px solid rgba(58,51,48,.16);padding-bottom:6px;
+    font-size:11px;color:#A2958A;letter-spacing:.02em}
+  .app-btn{align-self:flex-end;background:#3A3330;color:#FAF3E7;font-size:10px;
+    letter-spacing:.12em;padding:7px 15px;border-radius:2px}
+  /* 出片用 */
+  .print-wrap{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;height:64vh;padding-top:6vh}
+  .printcard{position:relative;width:min(40vh,400px);margin:0 auto;
+    clip-path:inset(0 0 100% 0);
+    transition:clip-path 1.5s var(--ease) .5s, transform 1.6s var(--ease) 2.6s}
+  .scene.active .printcard{clip-path:inset(0 0 0 0);transform:translateY(-2vh)}
+  .printcard .veil{position:absolute;inset:0;background:#fff;opacity:1;
+    transition:opacity 2.8s linear 1.3s;border-radius:3px}
+  .scene.active .printcard .veil{opacity:0}
+  .print-cap{margin-top:3.4vh;font-size:11px;letter-spacing:.28em;color:#9C9488;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;text-align:center}
+  .printslot{position:absolute;left:50%;transform:translateX(-50%);
+    width:min(40vh,400px);height:1px;background:rgba(27,25,23,.14)}
+
+  /* ---------- 标签 ---------- */
+  .chips{display:flex;gap:10px;margin-top:2.4vh;flex-wrap:wrap}
+  .chip{font-size:clamp(11px,1vw,14px);color:#0a0a0a;background:var(--accent);
+    padding:.5em .8em;border-radius:3px;letter-spacing:.02em}
+  .chip.ghost{background:transparent;color:var(--dim);box-shadow:inset 0 0 0 1px rgba(245,245,247,.18)}
+
+  .notes{margin-top:3.4vh;display:flex;flex-direction:column;gap:1.15vh}
+  .note{font-size:clamp(12px,1.05vw,16px);color:var(--dim);display:flex;gap:12px;align-items:baseline}
+  .note i{font-style:normal;color:var(--faint);font-size:.85em;letter-spacing:.1em}
+
+  /* ---------- 隐私三段 ---------- */
+  .stack{display:flex;flex-direction:column;gap:2.6vh;text-align:left;max-width:900px}
+  .stack .line{font-size:clamp(34px,5.2vw,84px);letter-spacing:-.035em;font-weight:600;line-height:1.1}
+  .stack .line span{color:var(--faint)}
+
+  /* ---------- 片头/片尾 ---------- */
+  .center{text-align:center;display:flex;flex-direction:column;align-items:center;gap:2.4vh}
+  .url{font-size:clamp(12px,1.05vw,16px);color:var(--faint);letter-spacing:.06em;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+
+  /* ---------- 进度与控件 ---------- */
+  #rail{position:fixed;left:0;right:0;bottom:0;height:2px;background:rgba(27,25,23,.08);z-index:40}
+  #bar{height:100%;width:0;background:rgba(27,25,23,.42);transition:width .2s linear}
+  #hud{position:fixed;right:24px;bottom:22px;z-index:41;display:flex;gap:14px;
+    font-size:12px;letter-spacing:.14em;color:var(--faint)}
+  #hud button{background:none;border:0;color:var(--faint);font:inherit;letter-spacing:inherit;cursor:pointer}
+  #hud button:hover{color:var(--ink)}
+
+  /* ---------- 启动门 ---------- */
+  #gate{position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;
+    flex-direction:column;align-items:center;justify-content:center;gap:26px;cursor:pointer;
+    transition:opacity .9s var(--ease)}
+  #gate.hidden{opacity:0;pointer-events:none}
+  .play{width:74px;height:74px;border-radius:50%;border:1px solid rgba(27,25,23,.24);
+    display:grid;place-items:center;transition:transform .5s var(--ease),border-color .5s}
+  #gate:hover .play{transform:scale(1.06);border-color:rgba(27,25,23,.55)}
+  .play::after{content:"";display:block;width:0;height:0;border-style:solid;
+    border-width:10px 0 10px 17px;border-color:transparent transparent transparent #1B1917;
+    margin-left:4px}
+  #gate p{font-size:12px;letter-spacing:.3em;color:var(--faint)}
+
+  /* ---------- 静止模式（截图用） ---------- */
+  body.still .scene{transition:none!important}
+  body.still .rise,body.still .phone,body.still .develop{transition:none!important}
+  body.still .rise{opacity:1;transform:none}
+  body.still .phone{opacity:1;transform:none}
+  body.still .develop{opacity:0}
+  body.still .printcard .veil{opacity:0}
+  body.still .printcard{clip-path:inset(0 0 0 0)}
+</style>
+</head>
+<body>
+
+<div id="stage">
+
+  <!-- 00 开场 -->
+  <section class="scene" data-start="0" data-dur="6">
+    <div class="center">
+      <div class="eyebrow rise" style="--d:120ms">TINGKE · 听刻</div>
+      <h1 class="rise" style="--d:260ms">把这一秒，<br>留下来。</h1>
+      <div class="sub rise" style="--d:720ms">一个只做这件事的播放记录。</div>
+    </div>
+  </section>
+
+  <!-- 01 记录 -->
+  <section class="scene" data-start="6" data-dur="6.5">
+    <div class="split">
+      <div class="copy">
+        <div class="kicker rise" style="--d:60ms">01 &nbsp; 记录</div>
+        <h2 class="rise" style="--d:180ms;margin-top:2.4vh">它不录音。
+也不截屏。</h2>
+        <div class="hair rise" style="--d:420ms"></div>
+        <p class="body rise" style="--d:460ms">只读懂系统正在播放的那一行字：歌名、歌手、封面、走到第几秒。和你看的是同一块屏幕。</p>
+      </div>
+      <div class="phone">
+        <div class="app">
+          <div class="app-head"><b>听刻</b><span>把这一秒留下来</span></div>
+          <div class="app-paper">
+            <div class="app-tape"></div>
+            <div class="app-photo"><em>メ</em></div>
+            <div class="app-chin">
+              <div class="app-row"><span class="app-badge">网易云</span><span class="app-no">No.12</span></div>
+              <div class="app-title">メルト</div>
+              <div class="app-meta">ryo (supercell) feat. 初音ミク · 4:46</div>
+              <div class="app-rule"></div>
+            </div>
+          </div>
+          <div class="app-note"><p>副歌前那两拍。</p></div>
+          <div class="app-tags"><span>#术力口</span><span>#深夜</span><span class="ghost">#通勤</span></div>
+          <div class="app-input">这几个字，写给谁看都行</div>
+          <div class="app-btn">记下来</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 02 标签 -->
+  <section class="scene" data-start="12.5" data-dur="6.5">
+    <div class="split">
+      <div class="copy">
+        <div class="kicker rise" style="--d:60ms">02 &nbsp; 写一句</div>
+        <h2 class="rise" style="--d:180ms;margin-top:2.4vh">一句话，
+一个标签。</h2>
+        <div class="hair rise" style="--d:420ms"></div>
+        <p class="body rise" style="--d:460ms">最近用过的标签直接点，剩下的它会自己找位置——贴在同标签的那几张旁边，不挤，也不飘。</p>
+        <div class="chips rise" style="--d:700ms">
+          <span class="chip">#深夜</span>
+          <span class="chip ghost">#通勤</span>
+          <span class="chip ghost">#循环</span>
+          <span class="chip ghost">#下雨</span>
+        </div>
+        <div class="notes rise" style="--d:900ms">
+          <div class="note"><i>—</i>副歌前那两拍。</div>
+          <div class="note"><i>—</i>7/8 那儿按的。</div>
+          <div class="note"><i>—</i>鼓刷进来的那一下。</div>
+        </div>
+      </div>
+      <div class="phone small">
+        <div class="app">
+          <div class="app-head"><b>听刻</b><span>写一句</span></div>
+          <div class="app-paper">
+            <div class="app-tape" style="background:rgba(205,230,218,.92)"></div>
+            <div class="app-photo" style="background:
+              radial-gradient(58% 52% at 42% 40%, rgba(120,140,190,.55) 0%, rgba(120,140,190,0) 72%),
+              radial-gradient(52% 48% at 76% 70%, rgba(196,168,120,.55) 0%, rgba(196,168,120,0) 72%),
+              #F7F2E6"><em>W</em></div>
+            <div class="app-chin">
+              <div class="app-row"><span class="app-badge" style="background:rgba(168,216,200,.5)">网易云</span><span class="app-no">No.11</span></div>
+              <div class="app-title">Waltz for Debby</div>
+              <div class="app-meta">Bill Evans Trio · 6:47</div>
+              <div class="app-rule"></div>
+            </div>
+          </div>
+          <div class="app-note"><p>鼓刷进来的那一下。</p></div>
+          <div class="app-tags"><span>#爵士</span><span>#深夜</span><span>#循环</span></div>
+          <div class="app-input">最近总在半夜听这张</div>
+          <div class="app-btn">记下来</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 03 出片 -->
+  <section class="scene" data-start="19" data-dur="6.5">
+    <div class="split">
+      <div class="copy">
+        <div class="kicker rise" style="--d:60ms">03 &nbsp; 出片</div>
+        <h2 class="rise" style="--d:180ms;margin-top:2.4vh">按下之后，
+它印出来。</h2>
+        <div class="hair rise" style="--d:420ms"></div>
+        <p class="body rise" style="--d:460ms">白闪，吐纸，显影。停一下，再飞到手账上。这几步没有人催。</p>
+      </div>
+      <div class="print-wrap">
+        <div class="printcard">
+          <div class="app-paper" style="transform:none">
+            <div class="app-photo"><em>メ</em></div>
+            <div class="app-chin">
+              <div class="app-row"><span class="app-badge">网易云</span><span class="app-no">No.12</span></div>
+              <div class="app-title">メルト</div>
+              <div class="app-meta">ryo (supercell) feat. 初音ミク · 4:46</div>
+              <div class="app-rule"></div>
+            </div>
+          </div>
+          <div class="veil"></div>
+        </div>
+        <div class="print-cap">白闪 · 吐纸 · 显影 · 飞走</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 04 手账 -->
+  <section class="scene" data-start="25.5" data-dur="7">
+    <div class="split">
+      <div class="copy">
+        <div class="kicker rise" style="--d:60ms">04 &nbsp; 手账</div>
+        <h2 class="rise" style="--d:180ms;margin-top:2.4vh">纸是可以推的。</h2>
+        <div class="hair rise" style="--d:420ms"></div>
+        <p class="body rise" style="--d:460ms">照片归照片，字归字，各自能挪。双击轻转一点角度，长按还能改、能导出、能删。</p>
+        <div class="notes rise" style="--d:760ms">
+          <div class="note"><i>—</i>双指缩放 45%–190%，网格是无限的。</div>
+          <div class="note"><i>—</i>换主题，胶带和纸色一起换。</div>
+        </div>
+      </div>
+      <div class="phone"><img src="assets/journal.png" alt="画布"></div>
+    </div>
+  </section>
+
+  <!-- 05 时光机 -->
+  <section class="scene" data-start="32.5" data-dur="6">
+    <div class="split">
+      <div class="copy">
+        <div class="kicker rise" style="--d:60ms">05 &nbsp; 时光机</div>
+        <h2 class="rise" style="--d:180ms;margin-top:2.4vh">想找某一天，
+就翻回去。</h2>
+        <div class="hair rise" style="--d:420ms"></div>
+        <p class="body rise" style="--d:460ms">按天摞成标签页。点一下，画布只剩那天的纸片；再点一下，全部回来。</p>
+      </div>
+      <div class="phone small"><img src="assets/time.png" alt="时光机"></div>
+    </div>
+  </section>
+
+  <!-- 06 海报 -->
+  <section class="scene" data-start="38.5" data-dur="7">
+    <div class="split">
+      <div class="copy">
+        <div class="kicker rise" style="--d:60ms">06 &nbsp; 海报</div>
+        <h2 class="rise" style="--d:180ms;margin-top:2.4vh">一周之后，
+它自己会说话。</h2>
+        <div class="hair rise" style="--d:420ms"></div>
+        <p class="body rise" style="--d:460ms">听得最多的人、常贴的标签、一天里什么时候戴上耳机。数字看着不多，但都对得上。</p>
+      </div>
+      <div class="phone"><img src="assets/poster.png" alt="海报"></div>
+    </div>
+  </section>
+
+  <!-- 07 边界 -->
+  <section class="scene" data-start="45.5" data-dur="6">
+    <div class="stack">
+      <div class="kicker rise" style="--d:60ms;margin-bottom:1vh">07 &nbsp; 边界</div>
+      <div class="line rise" style="--d:160ms">不截屏。<span>也不录屏。</span></div>
+      <div class="line rise" style="--d:300ms">不读通知。<span>一个字都不读。</span></div>
+      <div class="line rise" style="--d:440ms">不上传。<span>记录、封面、布局，都在这台手机里。</span></div>
+    </div>
+  </section>
+
+  <!-- 08 片尾 -->
+  <section class="scene" data-start="51.5" data-dur="8.5">
+    <div class="center">
+      <div class="eyebrow rise" style="--d:80ms">TINGKE 0.5</div>
+      <h1 class="rise" style="--d:220ms">听刻</h1>
+      <div class="sub rise" style="--d:620ms">现在可以更新。<span class="accent">记录不会丢。</span></div>
+      <div class="url rise" style="--d:900ms">github.com/Qianchenxi2012/tingke</div>
+    </div>
+  </section>
+
+</div>
+
+<div id="rail"><div id="bar"></div></div>
+<div id="hud">
+  <button id="mute">♪</button>
+  <button id="fs">全屏</button>
+</div>
+
+<div id="gate">
+  <div class="play"></div>
+  <p>点击播放</p>
+</div>
+
+<script>
+(function () {
+  const scenes = [...document.querySelectorAll('.scene')].map((el, i) => ({
+    el, i,
+    start: parseFloat(el.dataset.start),
+    dur: parseFloat(el.dataset.dur)
+  }));
+  const total = Math.max(...scenes.map(s => s.start + s.dur));
+  const bar = document.getElementById('bar');
+  const gate = document.getElementById('gate');
+  const muteBtn = document.getElementById('mute');
+  const fsBtn = document.getElementById('fs');
+
+  const params = new URLSearchParams(location.search);
+  const still = params.get('still');
+
+  // ---------- 静止模式：只显示指定场景，供截图 ----------
+  if (still !== null) {
+    document.body.classList.add('still');
+    gate.classList.add('hidden');
+    const idx = parseInt(still, 10) || 0;
+    scenes.forEach(s => s.el.classList.toggle('active', s.i === idx));
+    document.getElementById('hud').style.display = 'none';
+    return;
+  }
+
+  let started = false, paused = false;
+  let origin = 0, offset = 0, raf = 0;
+
+  function now() { return offset + (performance.now() - origin) / 1000; }
+
+  function frame() {
+    if (!started) return;
+    if (!paused) {
+      const t = now();
+      bar.style.width = Math.min(100, (t / total) * 100) + '%';
+      for (const s of scenes) {
+        const on = t >= s.start - 0.35 && t < s.start + s.dur;
+        s.el.classList.toggle('active', on);
+      }
+      if (t >= total) { paused = true; }
+    }
+    raf = requestAnimationFrame(frame);
+  }
+
+  function start(silent) {
+    if (started) return;
+    started = true;
+    gate.classList.add('hidden');
+    origin = performance.now();
+    offset = 0;
+    if (!silent) audioStart();
+    frame();
+  }
+
+  gate.addEventListener('click', start);
+
+  // 无手势自动播放（录屏/嵌入用，不出声）
+  if (params.get('autoplay') === '1') {
+    document.body.classList.add('mute');
+    gate.classList.add('hidden');
+    start(true);
+    muted = true;
+    if (muteBtn) muteBtn.textContent = '✕';
+  }
+
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Space') { e.preventDefault(); togglePause(); }
+    if (e.key === 'm' || e.key === 'M') toggleMute();
+    if (e.key === 'f' || e.key === 'F') toggleFs();
+    if (e.key === 'r' || e.key === 'R') location.reload();
+  });
+
+  function togglePause() {
+    if (!started) { start(); return; }
+    if (paused) {
+      paused = false; origin = performance.now();
+      audioResume();
+    } else {
+      offset = now(); paused = true;
+      audioSuspend();
+    }
+  }
+
+  function toggleFs() {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+    else document.exitFullscreen?.();
+  }
+  fsBtn.addEventListener('click', toggleFs);
+
+  // ---------------------------------------------------------------- 声音
+  let ctx = null, master = null, muted = false, scheduled = false;
+
+  function midi(n) { return 440 * Math.pow(2, (n - 69) / 12); }
+
+  function makeIR(c, seconds, decay) {
+    const rate = c.sampleRate, len = Math.floor(rate * seconds);
+    const buf = c.createBuffer(2, len, rate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+    }
+    return buf;
+  }
+
+  function audioStart() {
+    if (ctx || scheduled) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    ctx = new AC();
+    scheduled = true;
+
+    master = ctx.createGain();
+    master.gain.value = 0.0;
+    master.connect(ctx.destination);
+    master.gain.linearRampToValueAtTime(0.9, ctx.currentTime + 2.5);
+
+    const verb = ctx.createConvolver();
+    verb.buffer = makeIR(ctx, 3.2, 2.4);
+    const wet = ctx.createGain(); wet.gain.value = 0.42;
+    verb.connect(wet); wet.connect(master);
+
+    const dry = ctx.createGain(); dry.gain.value = 0.72;
+    dry.connect(master);
+
+    // 和声：Fmaj9 → Cmaj9 → Dm9 → Bb6/9，每段 12.5 秒
+    const chords = [
+      { root: 41, notes: [53, 57, 60, 64, 67] },
+      { root: 36, notes: [48, 52, 55, 59, 62] },
+      { root: 38, notes: [50, 53, 57, 60, 64] },
+      { root: 34, notes: [46, 50, 53, 57, 60] }
+    ];
+    const seg = 12.5;
+
+    chords.forEach((ch, ci) => {
+      const t0 = ci * seg + 0.05;
+      const t1 = t0 + seg;
+
+      // 铺底
+      ch.notes.forEach((n, ni) => {
+        [0, -4, 5].forEach((detune, k) => {
+          const osc = ctx.createOscillator();
+          osc.type = k === 2 ? 'sine' : 'triangle';
+          osc.frequency.value = midi(n);
+          osc.detune.value = detune;
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.exponentialRampToValueAtTime(0.028 / (1 + ni * 0.25), t0 + 2.2);
+          g.gain.setValueAtTime(0.028 / (1 + ni * 0.25), t1 - 2.4);
+          g.gain.exponentialRampToValueAtTime(0.0001, t1 + 1.6);
+          const lp = ctx.createBiquadFilter();
+          lp.type = 'lowpass'; lp.frequency.value = 1150; lp.Q.value = 0.5;
+          osc.connect(g).connect(lp); lp.connect(dry); lp.connect(verb);
+          osc.start(t0); osc.stop(t1 + 1.8);
+        });
+      });
+
+      // 低音
+      const bass = ctx.createOscillator();
+      bass.type = 'sine';
+      bass.frequency.value = midi(ch.root - 12);
+      const bg = ctx.createGain();
+      bg.gain.setValueAtTime(0.0001, t0);
+      bg.gain.exponentialRampToValueAtTime(0.05, t0 + 1.4);
+      bg.gain.setValueAtTime(0.05, t1 - 2.2);
+      bg.gain.exponentialRampToValueAtTime(0.0001, t1 + 1.2);
+      bass.connect(bg).connect(dry);
+      bass.start(t0); bass.stop(t1 + 1.4);
+
+      // 稀疏的琴音：每拍 40% 概率
+      const beat = 60 / 72;
+      for (let b = 0; b * beat < seg - 1; b++) {
+        if (Math.random() > 0.42) continue;
+        const t = t0 + b * beat + (Math.random() * 0.02);
+        const note = ch.notes[(b + ci) % ch.notes.length] + 12;
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = midi(note);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.045, t + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 1.5);
+        osc.connect(g); g.connect(dry); g.connect(verb);
+        osc.start(t); osc.stop(t + 1.6);
+      }
+    });
+
+    // 两处极轻的噪声上扬，对应"出片"与"海报"
+    [18.2, 37.4].forEach((t0, i) => {
+      const dur = 2.2;
+      const buf = ctx.createBuffer(1, ctx.sampleRate * dur, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i2 = 0; i2 < d.length; i2++) d[i2] = (Math.random() * 2 - 1) * (i2 / d.length);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass'; bp.Q.value = 1.2;
+      bp.frequency.setValueAtTime(420, t0);
+      bp.frequency.exponentialRampToValueAtTime(4200, t0 + dur);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.035, t0 + dur * 0.8);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      src.connect(bp).connect(g); g.connect(verb);
+      src.start(t0); src.stop(t0 + dur);
+    });
+  }
+
+  function audioSuspend() { ctx && ctx.state === 'running' && ctx.suspend(); }
+  function audioResume() { ctx && ctx.state === 'suspended' && ctx.resume(); }
+  function toggleMute() {
+    muted = !muted;
+    if (master) master.gain.value = muted ? 0 : 0.9;
+    muteBtn.textContent = muted ? '✕' : '♪';
+  }
+  muteBtn.addEventListener('click', toggleMute);
+})();
+</script>
+</body>
+</html>
