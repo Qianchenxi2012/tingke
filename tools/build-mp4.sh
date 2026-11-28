@@ -33,13 +33,14 @@ if [[ "$REMAINDER" -gt 0 ]]; then
 fi
 echo "[mp4] 帧数 $COUNT，帧率 $FPS，时长 ${SECONDS_TOTAL}s"
 
-# H.264 + yuv420p（通用兼容），CRF 17 保持文字锐利
+# H.264 + yuv420p（通用兼容），CRF 17 保持文字锐利。
+# 时长以画面为准：音频用 apad 补到与画面等长，不用 -shortest（它会削掉末尾的帧）。
 "$FFMPEG" -y -hide_banner -loglevel warning \
   -framerate "$FPS" -i "$FRAMES/f%05d.png" \
   -i "$BGM" \
   -c:v libx264 -preset slow -crf 17 -pix_fmt yuv420p \
   -movflags +faststart \
-  -c:a aac -b:a 192k -shortest \
+  -c:a aac -b:a 192k -af apad \
   -t "$SECONDS_TOTAL" \
   "$OUT"
 

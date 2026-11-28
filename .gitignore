@@ -24,9 +24,11 @@ tools/font/package/
 tools/font/*.tgz
 tools/font/*.ttf
 
-# 宣传片：渲染中间产物不入库（成片 MP4 入库）
+# 宣传片：中间产物不入库；含版权音轨的成片与预览也不入库（见 promo/README.md 的「版权」）
 promo/frames/
 promo/testframes/
 promo/bgm.wav
+promo/audio/
 promo/covers/
 promo/check/
+promo/*.mp4
