@@ -2,4 +2,6 @@
 <paths>
     <!-- 导出图片的临时目录，通过 FileProvider 以 content:// 分享出去 -->
     <cache-path name="exports" path="exports/" />
+    <!-- 应用内更新下载的 APK -->
+    <cache-path name="update" path="update/" />
 </paths>

@@ -31,6 +31,13 @@ class TingkePrefs(context: Context) {
             sp.edit().putBoolean(KEY_UPDATE_CHECK, value).apply()
         }
 
+    /** 上次自动检查更新的时间戳，用于"一天最多一次" */
+    var lastUpdateCheckAt: Long
+        get() = sp.getLong(KEY_LAST_UPDATE_CHECK, 0L)
+        set(value) {
+            sp.edit().putLong(KEY_LAST_UPDATE_CHECK, value).apply()
+        }
+
     /** 开发者预览宽度（dp）。 */
     var devPreviewWidthDp: Int
         get() = sp.getInt(KEY_DEV_PREVIEW_W, DEFAULT_PREVIEW_W)
@@ -43,6 +50,7 @@ class TingkePrefs(context: Context) {
         const val KEY_THEME_ID = "theme_id"
         const val KEY_DEV_UNLOCKED = "dev_unlocked"
         const val KEY_UPDATE_CHECK = "update_check"
+        const val KEY_LAST_UPDATE_CHECK = "last_update_check"
         const val KEY_DEV_PREVIEW_W = "dev_preview_w"
         const val DEFAULT_PREVIEW_W = 320
     }

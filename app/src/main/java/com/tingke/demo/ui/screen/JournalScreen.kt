@@ -62,6 +62,7 @@ import com.tingke.demo.ui.CaptureActionSheet
 import com.tingke.demo.ui.CaptureEditDialog
 import com.tingke.demo.ui.CaptureViewModel
 import com.tingke.demo.ui.UiState
+import com.tingke.demo.ui.UpdatePhase
 import com.tingke.demo.ui.card.NoteStrip
 import com.tingke.demo.ui.card.PolaroidCard
 import com.tingke.demo.ui.card.PolaroidModel
@@ -305,6 +306,21 @@ fun JournalScreen(
                 Spacer(Modifier.width(6.dp))
                 Text("×", style = TingkeType.Meta, color = palette.inkFaint)
             }
+        }
+
+        // ---- 更新提示：下载中/已就绪各一条，不打断操作 ----
+        when (state.updatePhase) {
+            UpdatePhase.DOWNLOADING -> UpdateBanner(
+                text = "正在下载新版本 ${state.updateProgress}%",
+                onClick = null,
+                modifier = Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 54.dp)
+            )
+            UpdatePhase.READY -> UpdateBanner(
+                text = "新版 ${state.updateInfo?.version} 已就绪 · 安装",
+                onClick = { vm.installUpdate() },
+                modifier = Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 54.dp)
+            )
+            else -> Unit
         }
 
         // ---- 页头 ----
@@ -823,6 +839,22 @@ private fun fitToContent(
     val panX = viewW / 2f - ((minX + maxX) / 2f) * density * fit
     val panY = viewH * 0.53f - ((minY + maxY) / 2f) * density * fit
     return Triple(panX, panY, fit)
+}
+
+/** 更新提示条：下载中只展示进度，就绪后点一下交给系统安装 */
+@Composable
+private fun UpdateBanner(text: String, onClick: (() -> Unit)?, modifier: Modifier = Modifier) {
+    val palette = tingkePalette
+    Text(
+        text = text,
+        modifier = modifier
+            .shadow(2.dp, TingkeShapes.Button, clip = false)
+            .background(palette.accent.copy(alpha = 0.94f), TingkeShapes.Button)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        style = TingkeType.Label.copy(fontSize = 10.sp),
+        color = palette.onPrimary
+    )
 }
 
 /** 画布底部的小胶囊按钮 */

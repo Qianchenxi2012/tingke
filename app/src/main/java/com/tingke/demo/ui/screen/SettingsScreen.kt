@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tingke.demo.media.NotificationAccess
 import com.tingke.demo.ui.CaptureViewModel
+import com.tingke.demo.ui.UpdatePhase
 import com.tingke.demo.ui.UiState
 import com.tingke.demo.ui.component.InkButton
 import com.tingke.demo.ui.component.SectionLabel
@@ -104,23 +105,54 @@ fun SettingsScreen(
         Spacer(Modifier.height(26.dp))
         SectionLabel("更新")
         Spacer(Modifier.height(10.dp))
+        val phase = state.updatePhase
         SettingLine(
             label = "检查更新",
-            value = when {
-                state.updateChecking -> "检查中…"
-                state.updateInfo?.isNewer == true -> "有新版 ${state.updateInfo?.version}"
-                state.updateInfo != null -> "已是最新"
-                state.updateError != null -> "没连上"
-                else -> "点一下检查"
+            value = when (phase) {
+                UpdatePhase.CHECKING -> "检查中…"
+                UpdatePhase.DOWNLOADING -> "下载中 ${state.updateProgress}%"
+                UpdatePhase.READY -> "已就绪 ${state.updateInfo?.version}"
+                UpdatePhase.INSTALLING -> "等系统确认"
+                UpdatePhase.ERROR -> "没连上"
+                UpdatePhase.IDLE -> if (state.updateInfo != null) "已是最新" else "点一下检查"
             },
-            action = if (state.updateChecking) null else "检查",
-            onAction = { vm.checkUpdate() }
+            action = when (phase) {
+                UpdatePhase.DOWNLOADING, UpdatePhase.CHECKING -> null
+                UpdatePhase.READY -> "安装"
+                else -> "检查"
+            },
+            onAction = {
+                if (phase == UpdatePhase.READY) vm.installUpdate() else vm.checkUpdate()
+            }
         )
+
+        if (phase == UpdatePhase.DOWNLOADING) {
+            Spacer(Modifier.height(6.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(palette.rule, TingkeShapes.Paper)
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(state.updateProgress / 100f)
+                        .height(2.dp)
+                        .background(palette.accent, TingkeShapes.Paper)
+                )
+            }
+        }
+
         Text(
-            text = if (state.updateError != null) {
-                "这次没连上更新源，稍后再试。当前 ${appVersion(context)}"
-            } else {
-                "从 GitHub Releases 读版本号，只在你点的时候请求一次。当前 ${appVersion(context)}"
+            text = when {
+                phase == UpdatePhase.READY ->
+                    "新版本已经下载好，点「安装」交给系统确认即可，记录不会丢。"
+                phase == UpdatePhase.ERROR ->
+                    "这次没连上更新源，稍后再试。当前 ${appVersion(context)}"
+                state.updateNeedsPermission ->
+                    "还需要允许听刻「安装未知应用」，授权后会自动继续。"
+                else ->
+                    "每天启动时静默检查一次，有新版本会在后台下好，不用你去找链接。当前 ${appVersion(context)}"
             },
             style = TingkeType.Body.copy(fontSize = 11.sp),
             color = palette.inkFaint,
@@ -141,7 +173,7 @@ fun SettingsScreen(
             onUnlock = { vm.unlockDeveloper() }
         )
 
-        state.updateInfo?.let { info ->
+        state.updateInfo?.takeIf { !it.isNewer }?.let { info ->
             AlertDialog(
                 onDismissRequest = { vm.dismissUpdate() },
                 containerColor = palette.sheet,
@@ -165,21 +197,7 @@ fun SettingsScreen(
                         style = TingkeType.Body
                     )
                 },
-                confirmButton = {
-                    if (info.isNewer) {
-                        Text(
-                            text = "去下载",
-                            modifier = Modifier
-                                .clickable {
-                                    openUrl(context, info.apkUrl.ifBlank { info.pageUrl })
-                                    vm.dismissUpdate()
-                                }
-                                .padding(8.dp),
-                            style = TingkeType.Body.copy(fontSize = 13.sp),
-                            color = palette.accent
-                        )
-                    }
-                },
+                confirmButton = {},
                 dismissButton = {
                     Text(
                         text = "算了",

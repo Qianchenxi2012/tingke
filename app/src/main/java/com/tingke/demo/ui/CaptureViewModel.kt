@@ -13,6 +13,7 @@ import com.tingke.demo.data.CaptureStore
 import com.tingke.demo.data.CoverStore
 import com.tingke.demo.data.UpdateChecker
 import com.tingke.demo.data.UpdateInfo
+import com.tingke.demo.data.UpdateInstaller
 import com.tingke.demo.data.ItemPlacement
 import com.tingke.demo.media.NoSessionAccessException
 import com.tingke.demo.media.NotificationAccess
@@ -33,6 +34,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.UUID
 
+enum class UpdatePhase { IDLE, CHECKING, DOWNLOADING, READY, INSTALLING, ERROR }
+
 data class UiState(
     val permissionGranted: Boolean = false,
     val sessions: List<PlayerSnapshot> = emptyList(),
@@ -51,9 +54,11 @@ data class UiState(
     val tagDraft: String = "",
     /** 刚保存的那条，手账页据此把视图飞过去 */
     val focusId: String? = null,
-    val updateChecking: Boolean = false,
+    val updatePhase: UpdatePhase = UpdatePhase.IDLE,
+    val updateProgress: Int = 0,
     val updateInfo: UpdateInfo? = null,
-    val updateError: String? = null
+    val updateError: String? = null,
+    val updateNeedsPermission: Boolean = false
 ) {
     /** 最近用过的标签：记录按新到旧，所以直接去重取前几个 */
     val recentTags: List<String>
@@ -110,11 +115,23 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
             )
         )
         state = _state.asStateFlow()
+
+        // 启动后静默检查一次（一天最多一次），有新版本就直接在后台下好
+        viewModelScope.launch {
+            delay(3_000)
+            autoCheckForUpdate()
+        }
+
         if (_state.value.permissionGranted) startPolling()
     }
 
     /** 从系统设置页返回时调用 */
     fun onResumeCheck() {
+        // 从「安装未知应用」页返回：权限给了就继续装
+        if (_state.value.updateNeedsPermission && UpdateInstaller.canInstall(getApplication())) {
+            _state.update { it.copy(updateNeedsPermission = false) }
+            installUpdate()
+        }
         val granted = NotificationAccess.isGranted(getApplication())
         if (granted != _state.value.permissionGranted) {
             _state.update { it.copy(permissionGranted = granted) }
@@ -306,24 +323,94 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         syncWidget()
     }
 
-    /** 只在用户主动点击时请求一次；失败静默，不影响任何主流程 */
-    fun checkUpdate() {
-        if (_state.value.updateChecking) return
-        _state.update { it.copy(updateChecking = true, updateError = null, updateInfo = null) }
+    /** 用户点击或启动时自动触发；自动模式下 24 小时内不重复请求 */
+    fun checkUpdate(manual: Boolean = true) {
+        val current = _state.value
+        if (current.updatePhase == UpdatePhase.CHECKING ||
+            current.updatePhase == UpdatePhase.DOWNLOADING
+        ) return
+
+        _state.update {
+            it.copy(updatePhase = UpdatePhase.CHECKING, updateError = null, updateInfo = null)
+        }
         viewModelScope.launch {
             val result = UpdateChecker.check(BuildConfig.VERSION_NAME)
+            val info = result.getOrNull()
+            when {
+                result.isFailure -> _state.update {
+                    it.copy(updatePhase = UpdatePhase.ERROR, updateError = result.exceptionOrNull()?.message)
+                }
+                info == null -> _state.update { it.copy(updatePhase = UpdatePhase.IDLE) }
+                info.isNewer -> {
+                    _state.update { it.copy(updateInfo = info) }
+                    startDownload(info)
+                }
+                else -> _state.update { it.copy(updatePhase = UpdatePhase.IDLE, updateInfo = info) }
+            }
+            if (manual) prefs.lastUpdateCheckAt = System.currentTimeMillis()
+        }
+    }
+
+    private fun autoCheckForUpdate() {
+        if (!prefs.updateCheckEnabled) return
+        val last = prefs.lastUpdateCheckAt
+        if (System.currentTimeMillis() - last < 24 * 60 * 60 * 1000L) return
+        prefs.lastUpdateCheckAt = System.currentTimeMillis()
+        checkUpdate(manual = false)
+    }
+
+    /** 后台静默下载：不需要用户点任何按钮，下完只留一个「安装」入口 */
+    private fun startDownload(info: UpdateInfo) {
+        _state.update { it.copy(updatePhase = UpdatePhase.DOWNLOADING, updateProgress = 0) }
+        viewModelScope.launch {
+            val result = UpdateInstaller.download(
+                context = getApplication(),
+                info = info,
+                onProgress = { percent ->
+                    _state.update { s -> s.copy(updateProgress = percent) }
+                }
+            )
+            result.onSuccess { file ->
+                Log.i(NowPlayingReader.TAG, "更新包已就绪：${file.name}")
+                _state.update {
+                    it.copy(
+                        updatePhase = UpdatePhase.READY,
+                        updateProgress = 100,
+                        updateNeedsPermission = !UpdateInstaller.canInstall(getApplication())
+                    )
+                }
+            }.onFailure { error ->
+                _state.update {
+                    it.copy(
+                        updatePhase = UpdatePhase.ERROR,
+                        updateError = error.message ?: "下载失败"
+                    )
+                }
+            }
+        }
+    }
+
+    /** 调起系统安装器；没有「安装未知应用」权限时先去授权，回来后自动继续 */
+    fun installUpdate() {
+        val version = _state.value.updateInfo?.version ?: return
+        val file = java.io.File(getApplication<android.app.Application>().cacheDir, "update/tingke-$version.apk")
+        if (!UpdateInstaller.canInstall(getApplication())) {
+            _state.update { it.copy(updateNeedsPermission = true) }
+            UpdateInstaller.openInstallPermission(getApplication())
+            return
+        }
+        _state.update { it.copy(updatePhase = UpdatePhase.INSTALLING, updateNeedsPermission = false) }
+        UpdateInstaller.install(getApplication(), file).onFailure { error ->
             _state.update {
-                it.copy(
-                    updateChecking = false,
-                    updateInfo = result.getOrNull(),
-                    updateError = result.exceptionOrNull()?.message
-                )
+                it.copy(updatePhase = UpdatePhase.READY, updateError = error.message)
             }
         }
     }
 
     fun dismissUpdate() {
-        _state.update { it.copy(updateInfo = null, updateError = null) }
+        _state.update {
+            it.copy(updateInfo = null, updateError = null, updateNeedsPermission = false)
+        }
     }
 
     fun clearCaptures() {
