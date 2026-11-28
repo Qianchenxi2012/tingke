@@ -27,16 +27,43 @@ BGM 是用 Web Audio 现场合成的，不引用任何外部音频文件，所�
 
 想换曲子，改 `audioStart()` 里的 `chords` 与 `beat` 即可。
 
-## 想导出成 MP4
+## 导出成 MP4（已支持，一条命令）
 
-页面支持 `?autoplay=1`：无手势自动播放、不出声。用它配合录屏最省事：
-
-```
-film.html?autoplay=1
+```bash
+./tools/build-mp4.sh
 ```
 
-用 OBS / Windows 游戏栏录 1920×1080 全屏即可。之所以没直接给 MP4：这台机器没有 ffmpeg，
-逐帧截图再编码需要 700+ 次无头渲染，画质反而不如直接录屏。
+它做两件事：
+
+1. `tools/render-frames.mjs` —— 用 Chrome DevTools Protocol 驱动一个无头 Chrome，
+   把页面的时间轴用 `window.__seek(t)` 定在每一帧的准确时刻，再逐帧截图。
+   **不用录屏**，所以 1920×1080 下文字依然锐利，54 秒 1620 帧约 6 分钟。
+2. `tools/make-bgm.py` —— 用 Python 重新合成与页面里完全一致的那首曲子，输出 `promo/bgm.wav`。
+   同样的和声与织体，但采样级可控，不会因为实时合成有抖动。
+
+最后 ffmpeg 把 PNG 序列 + WAV 合成 H.264 MP4（CRF 17，yuv420p，AAC 192k）。
+
+### 依赖
+
+```bash
+winget install --id Gyan.FFmpeg --exact
+```
+
+需要 Node 18+（用到内置 `WebSocket`）与 Python 3.10+。
+
+### 单独跑某一步
+
+```bash
+node tools/render-frames.mjs 54 30 promo/frames promo/film.html   # 渲染帧
+python tools/make-bgm.py                                          # 合成 BGM
+./tools/build-mp4.sh                                              # 合成 MP4
+```
+
+### 为什么不用录屏
+
+录屏只能拿到视口的实际像素（浏览器窗口边框、缩放、掉帧都会进画面），
+而且 `animator_duration_scale` 一旦不为 1，动画会被系统跳过，录出来是跳的。
+CDP 逐帧 seek 的方式每帧都是确定的，同一份代码每次跑出来的结果一致。
 
 ## 画面里的东西
 

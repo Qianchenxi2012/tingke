@@ -23,3 +23,10 @@ verify/
 tools/font/package/
 tools/font/*.tgz
 tools/font/*.ttf
+
+# 宣传片：渲染中间产物不入库（成片 MP4 入库）
+promo/frames/
+promo/testframes/
+promo/bgm.wav
+promo/covers/
+promo/check/
