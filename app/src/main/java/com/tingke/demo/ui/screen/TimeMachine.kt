@@ -1,6 +1,7 @@
 package com.tingke.demo.ui.screen
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -149,7 +150,7 @@ private fun DayTab(day: DayStack, index: Int, selected: Boolean, onClick: () -> 
                 expanded = !expanded
                 onClick()
             }
-            .animateContentSize(tween(220))
+            .animateContentSize(tween(320, easing = FastOutSlowInEasing))
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

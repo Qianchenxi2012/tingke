@@ -3,6 +3,7 @@ package com.tingke.demo.ui
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -102,10 +103,13 @@ fun TingkeRoot() {
                     targetState = page,
                     transitionSpec = {
                         val forward = targetState >= initialState
-                        val enter = slideInHorizontally(tween(280)) { w -> if (forward) w / 7 else -w / 7 } +
-                            fadeIn(tween(240))
-                        val exit = slideOutHorizontally(tween(280)) { w -> if (forward) -w / 9 else w / 9 } +
-                            fadeOut(tween(200))
+                        // 420ms：比 Material 默认慢一档，接近 iOS 转场的观感
+                        val enter = slideInHorizontally(tween(420, easing = FastOutSlowInEasing)) { w ->
+                            if (forward) w / 6 else -w / 6
+                        } + fadeIn(tween(360, easing = FastOutSlowInEasing))
+                        val exit = slideOutHorizontally(tween(420, easing = FastOutSlowInEasing)) { w ->
+                            if (forward) -w / 8 else w / 8
+                        } + fadeOut(tween(300, easing = FastOutSlowInEasing))
                         (enter togetherWith exit).using(SizeTransform(clip = false))
                     },
                     label = "page"

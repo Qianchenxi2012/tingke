@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -196,10 +197,11 @@ fun JournalScreen(
         suspend fun animateViewTo(targetPan: Offset, targetScale: Float) {
             val startPan = pan
             val startScale = scale
-            val frames = 16
+            val frames = 30
             for (i in 1..frames) {
                 val t = i / frames.toFloat()
-                val e = 1f - (1f - t) * (1f - t)
+                // 三次缓出：起步快、收尾更稳，接近系统级转场的手感
+                val e = 1f - (1f - t) * (1f - t) * (1f - t)
                 pan = startPan + (targetPan - startPan) * e
                 scale = startScale + (targetScale - startScale) * e
                 withFrameNanos { }
@@ -366,7 +368,9 @@ fun JournalScreen(
             }
             Row(
                 Modifier
-                    .background(palette.sheet, TingkeShapes.Button)
+                    .shadow(2.dp, TingkeShapes.Button, clip = false)
+                    .background(palette.paper, TingkeShapes.Button)
+                    .border(0.5.dp, palette.edge, TingkeShapes.Button)
                     .padding(horizontal = 4.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -592,12 +596,13 @@ private fun CardNode(
         }
         CardDoodle(capture.id, avoidEnds = capture.tags.isNotEmpty())
         if (capture.tags.isNotEmpty()) {
+            // 压在纸面右上角（不是飘在外面）：只盖住画面的一角，永远不会和上一行打架
             TagSticker(
                 tags = capture.tags,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .offset(x = (-2).dp, y = (-9).dp)
-                    .graphicsLayer { rotationZ = 2.4f }
+                    .padding(top = 20.dp, end = 18.dp)
+                    .graphicsLayer { rotationZ = 3.4f }
             )
         }
     }
@@ -609,8 +614,10 @@ private fun TagSticker(tags: List<String>, modifier: Modifier = Modifier) {
     val palette = tingkePalette
     Row(
         modifier
-            .shadow(1.dp, TingkeShapes.Paper, clip = false)
-            .background(palette.tapes[0].copy(alpha = 0.92f), TingkeShapes.Paper)
+            .widthIn(max = 118.dp)
+            .shadow(1.5.dp, TingkeShapes.Paper, clip = false)
+            .background(palette.tapes[0].copy(alpha = 0.95f), TingkeShapes.Paper)
+            .border(0.5.dp, palette.edge.copy(alpha = 0.8f), TingkeShapes.Paper)
             .padding(horizontal = 6.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

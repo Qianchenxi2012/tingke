@@ -31,8 +31,8 @@ android {
         applicationId = "com.tingke.demo"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.4.0-tags"
+        versionCode = 7
+        versionName = "0.4.1-polish"
     }
 
     buildTypes {
