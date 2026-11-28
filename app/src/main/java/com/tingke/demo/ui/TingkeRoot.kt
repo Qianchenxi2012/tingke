@@ -48,12 +48,13 @@ import com.tingke.demo.ui.deco.WobbleUnderline
 import com.tingke.demo.ui.screen.CaptureScreen
 import com.tingke.demo.ui.screen.DevOptionsScreen
 import com.tingke.demo.ui.screen.JournalScreen
+import com.tingke.demo.ui.screen.PosterScreen
 import com.tingke.demo.ui.screen.SettingsScreen
 import com.tingke.demo.ui.theme.TingkeTheme
 import com.tingke.demo.ui.theme.TingkeType
 import com.tingke.demo.ui.theme.tingkePalette
 
-private val TABS = listOf("记录", "手账", "设置")
+private val TABS = listOf("记录", "手账", "海报", "设置")
 
 /**
  * 根容器：主题解析 + 三页切换 + 底部导航。
@@ -81,9 +82,11 @@ fun TingkeRoot() {
     // 保存后自动落到手账页：写下的那一刻就该看见它被贴上去
     LaunchedEffect(state.savedTick) {
         if (state.savedTick > 0) {
-            Toast.makeText(context, "贴好了", Toast.LENGTH_SHORT).show()
+            // 等出片动画走完（白闪 → 吐纸 → 显影 → 抬起飞走）再切页
+            kotlinx.coroutines.delay(1_320)
             showDev = false
             tab = 1
+            Toast.makeText(context, "贴好了", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -96,8 +99,9 @@ fun TingkeRoot() {
                 val page = when {
                     tab == 0 -> 0
                     tab == 1 -> 1
-                    showDev -> 3
-                    else -> 2
+                    tab == 2 -> 2
+                    showDev -> 4
+                    else -> 3
                 }
                 AnimatedContent(
                     targetState = page,
@@ -117,7 +121,8 @@ fun TingkeRoot() {
                     when (current) {
                         0 -> CaptureScreen(state = state, vm = vm, scrollState = captureScroll)
                         1 -> JournalScreen(state = state, vm = vm)
-                        3 -> DevOptionsScreen(state = state, vm = vm, onBack = { showDev = false })
+                        2 -> PosterScreen(captures = state.captures)
+                        4 -> DevOptionsScreen(state = state, vm = vm, onBack = { showDev = false })
                         else -> SettingsScreen(state = state, vm = vm, onOpenDev = { showDev = true })
                     }
                 }

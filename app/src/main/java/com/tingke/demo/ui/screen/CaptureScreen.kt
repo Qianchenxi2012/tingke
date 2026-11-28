@@ -21,6 +21,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -34,6 +39,7 @@ import com.tingke.demo.ui.UiState
 import com.tingke.demo.ui.card.NoteStrip
 import com.tingke.demo.ui.card.PolaroidCard
 import com.tingke.demo.ui.card.PolaroidModel
+import com.tingke.demo.ui.capture.PrintOverlay
 import com.tingke.demo.ui.component.InkButton
 import com.tingke.demo.ui.component.InkChip
 import com.tingke.demo.ui.component.RuleField
@@ -57,10 +63,16 @@ fun CaptureScreen(
     val context = LocalContext.current
     val snapshot = state.current
 
+    // 保存后播一次出片：白闪 → 吐纸 → 显影 → 抬起飞向手账
+    var printing by remember { mutableStateOf(false) }
+    LaunchedEffect(state.savedTick) {
+        if (state.savedTick > 0) printing = true
+    }
+
+    Box(modifier.fillMaxSize().background(palette.paper)) {
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
-            .background(palette.paper)
             .systemBarsPadding()
             .verticalScroll(scrollState)
             .padding(horizontal = 22.dp)
@@ -223,6 +235,30 @@ fun CaptureScreen(
         }
 
         Spacer(Modifier.height(36.dp))
+    }
+
+        if (printing) {
+            val latest = state.captures.firstOrNull()
+            if (latest != null) {
+                PrintOverlay(
+                    visible = true,
+                    model = PolaroidModel(
+                        title = latest.title,
+                        creator = latest.creator,
+                        platform = latest.platformLabel,
+                        positionMs = latest.positionMs,
+                        durationMs = latest.durationMs,
+                        cover = snapshot?.cover,
+                        coverFile = latest.coverFile,
+                        seedKey = latest.id
+                    ),
+                    width = state.devPreviewWidthDp.dp,
+                    onFinished = { printing = false }
+                )
+            } else {
+                printing = false
+            }
+        }
     }
 }
 
